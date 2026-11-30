@@ -1,0 +1,35 @@
+Resources:
+  Instance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: ${self:custom.platform.imageId}
+      InstanceType: ${self:custom.platform.instanceType}
+      IamInstanceProfile: !Ref InstanceProfile
+      SecurityGroupIds:
+        - !GetAtt InstanceSecurityGroup.GroupId
+      BlockDeviceMappings:
+        - DeviceName: /dev/xvda
+          Ebs:
+            VolumeSize: 60
+            VolumeType: gp3
+            Encrypted: true
+            DeleteOnTermination: true
+      MetadataOptions:
+        HttpTokens: required
+      Tags:
+        - Key: Name
+          Value: ${self:custom.servicePrefix}
+      UserData:
+        Fn::Base64: |
+          #!/bin/bash
+          set -euxo pipefail
+          dnf install -y docker
+          systemctl enable --now docker
+          PLUGINS=/usr/local/lib/docker/cli-plugins
+          mkdir -p $PLUGINS
+          curl -fsSL -o $PLUGINS/docker-compose https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-x86_64
+          echo "cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359  $PLUGINS/docker-compose" | sha256sum -c -
+          curl -fsSL -o $PLUGINS/docker-buildx https://github.com/docker/buildx/releases/download/v0.39.1/buildx-v0.39.1.linux-amd64
+          echo "903090816da68f8bc1a2ff5346dd163a5adacfce4548d003c75df42cd47a9bf4  $PLUGINS/docker-buildx" | sha256sum -c -
+          chmod +x $PLUGINS/docker-compose $PLUGINS/docker-buildx
+          mkdir -p /opt/platform

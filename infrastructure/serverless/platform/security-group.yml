@@ -1,0 +1,6 @@
+Resources:
+  InstanceSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupName: ${self:custom.servicePrefix}-instance
+      GroupDescription: Platform instance without inbound rules, reached with Session Manager

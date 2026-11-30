@@ -1,0 +1,16 @@
+Resources:
+  InstanceId:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub /${AWS::StackName}/InstanceId
+      Tier: Standard
+      Type: String
+      Value: !Ref Instance
+
+  CodeBucketName:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub /${AWS::StackName}/CodeBucketName
+      Tier: Standard
+      Type: String
+      Value: !Ref CodeBucket
