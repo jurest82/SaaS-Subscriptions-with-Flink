@@ -15,3 +15,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Data contracts in `src/contracts/`: the Avro schemas, the Kafka topics and the specification of the messages
 - PostgreSQL schema and seed of the `plans` and `fx_rates` tables in `src/db/`
 - Unit and integration tests in `tests/`
+- Platform in `infrastructure/compose/`: Apache Kafka, Confluent Schema Registry, Apache Flink with PyFlink and PostgreSQL as containers
+- Serverless Framework project in `infrastructure/` that creates the EC2 instance of the platform

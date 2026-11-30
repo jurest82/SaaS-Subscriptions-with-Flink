@@ -4,6 +4,8 @@
 
 Todos los componentes corren como contenedores en una sola máquina virtual de AWS. El enunciado lo permite y el Schema Registry tiene que ser un contenedor de todos modos, porque la integración de PyFlink que se pudo verificar es con un registro compatible con Confluent y no con AWS Glue. Mezclar servicios administrados con contenedores agregaba trabajo de red y permisos sin una ganancia clara.
 
+Se usa el Schema Registry de Confluent, que es el que espera el formato Avro de Flink; su licencia (Confluent Community License) es gratuita pero no es open source, y no se usa Confluent Cloud. La máquina es x86_64 porque PyFlink solo publica paquetes de Linux para esa arquitectura.
+
 El costo de esta decisión es que todo vive en una sola máquina: si se cae, todo se detiene. Se valida con una prueba de carga a 3.000 eventos por segundo durante 5 minutos.
 
 ## Duplicados
