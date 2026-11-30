@@ -7,8 +7,13 @@ spaces_before_comment = 2
 split_before_logical_operator = false
 split_complex_comprehension = true
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v"
+
 [tool.pylint]
 max-line-length = 80
+ignore-paths = ["^node_modules/.*$", "^\\.serverless/.*$"]
 disable = [
     "C0111",  # missing-docstring
     "W0703"   # broad-except

@@ -14,10 +14,15 @@
     }
   ],
   "words": [
+    "avro",
     "bashhistory",
     "claude",
     "commandhistory",
     "flink",
+    "healthcheck",
+    "isready",
+    "postgres",
+    "postgresql",
     "pylint",
     "pyme",
     "pyproject",

@@ -17,12 +17,27 @@ services:
         required: false
     environment:
       - DEPLOY_APP=saas-subscriptions
+      - DATABASE_URL=postgresql://saas:saas@postgres:5432/saas
     working_dir: /app
     restart: unless-stopped
     command:
       - /bin/sh
       - -c
       - sleep infinity
+
+  postgres:
+    container_name: 'SaasSubscriptionsPostgres'
+    image: postgres:19.0-bookworm
+    environment:
+      - POSTGRES_USER=saas
+      - POSTGRES_PASSWORD=saas
+      - POSTGRES_DB=saas
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U saas -d saas']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
 
 volumes:
   saas-subscriptions-bashhistory:

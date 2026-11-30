@@ -9,6 +9,7 @@
   "scripts": {
     "format": "prettier --write . && yapf -i -r .",
     "format:check": "prettier --check . && yapf --diff -r .",
+    "lint": "pylint --recursive=y .",
     "spell": "cspell --no-progress"
   }
 }
