@@ -70,7 +70,9 @@ An `IAM` user with permissions to create the resources of the stack must exist, 
 
 You can deploy the `Cloud Formation Stack` using `Serverless Framework` syntax: <https://www.serverless.com/framework/docs/providers/aws/cli-reference/deploy/>
 
-The stack lives in `infrastructure/serverless/platform`. It creates:
+Each stack lives under its own folder in `infrastructure/serverless` and is deployed independently (`cd infrastructure/serverless/<stack> && serverless deploy`).
+
+The `platform` stack creates:
 
 - An x86_64 EC2 instance in the default VPC of the account, running Amazon Linux 2023 with Docker.
 - An IAM role for AWS Systems Manager, which lets the instance read the code package and receive commands.
@@ -78,17 +80,20 @@ The stack lives in `infrastructure/serverless/platform`. It creates:
 - A private S3 bucket for the code package.
 - SSM parameters with the instance id and the bucket name: `/saas-subscriptions-platform/InstanceId` and `/saas-subscriptions-platform/CodeBucketName`.
 
+The `budgets` stack creates a monthly cost budget for the account, which sends an email to `ALERTS_EMAIL` at 50, 80 and 100 % of the actual cost and at 100 % of the forecast. It is independent from `platform`, so removing the platform keeps the alerts.
+
 Deployment order:
 
-1. Deploy the stack: `cd infrastructure/serverless/platform && serverless deploy`
-2. Run `infrastructure/scripts/deploy.sh`. It packages the files that the platform runs, uploads the package to the bucket and starts the platform on the instance with AWS Systems Manager Run Command, waiting until it ends. Run it again to update the code.
-3. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It sends 3,000 events per second to the platform for 5 minutes, and prints the lag of the smoke job and the use of the machine every 30 seconds, with a summary at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
+1. Deploy the `budgets` stack.
+2. Deploy the `platform` stack.
+3. Run `infrastructure/scripts/deploy.sh`. It packages the files that the platform runs, uploads the package to the bucket and starts the platform on the instance with AWS Systems Manager Run Command, waiting until it ends. Run it again to update the code.
+4. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It sends 3,000 events per second to the platform for 5 minutes, and prints the lag of the smoke job and the use of the machine every 30 seconds, with a summary at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
 
 ### Remove
 
 You must use `Serverless Framework` remove command as primary option: <https://www.serverless.com/framework/docs/providers/aws/cli-reference/remove/>
 
-The bucket of the stack must be empty before: `aws s3 rm s3://$BUCKET --recursive`. If `remove` command fails for whatever reason, you'll need to investigate the reason using `AWS Console` at your browser, solve the issue and then re-attempt the `remove` command.
+The bucket of the `platform` stack must be empty before: `aws s3 rm s3://$BUCKET --recursive`. The recommended remove order is the inverse of the deployment order. If `remove` command fails for whatever reason, you'll need to investigate the reason using `AWS Console` at your browser, solve the issue and then re-attempt the `remove` command.
 
 ---
 
@@ -100,6 +105,7 @@ The bucket of the stack must be empty before: `aws s3 rm s3://$BUCKET --recursiv
 - `AWS_SECRET_ACCESS_KEY`: _Secret Access Key_ that matches the _Access Key_
 - `AWS_DEFAULT_REGION`: Region where you intend to deploy the stacks
 - `AWS_DEFAULT_OUTPUT`: Default response format for AWS CLI commands
+- `ALERTS_EMAIL`: Email address that receives the alerts of the cost budget
 
 ### Serverless Framework environment variables: `.envs/sls.env`
 

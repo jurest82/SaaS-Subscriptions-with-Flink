@@ -8,6 +8,8 @@ Se usa el Schema Registry de Confluent, que es el que espera el formato Avro de 
 
 El costo de esta decisión es que todo vive en una sola máquina: si se cae, todo se detiene. Con una carga de 3.000 eventos por segundo durante 5 minutos, en una instancia de 4 vCPU y 16 GiB, el retraso se mantuvo acotado (máximo 1,9 segundos de carga) y la CPU y la memoria quedaron por debajo del 20 %. La medición se repite con el job real de Flink.
 
+Para controlar el gasto, agregué por iniciativa propia, y sin que la IA lo propusiera, un presupuesto mensual de 150 USD, por debajo del crédito de 160 USD, que cuenta el uso antes de créditos y avisa por correo al 50, 80 y 100 % del gasto real y al 100 % del pronóstico. Solo avisa: no apaga la instancia, porque eso tumbaría la plataforma.
+
 ## Duplicados
 
 _Pendiente._
