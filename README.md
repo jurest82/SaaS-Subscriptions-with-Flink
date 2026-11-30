@@ -70,30 +70,18 @@ An `IAM` user with permissions to create the resources of the stack must exist, 
 
 You can deploy the `Cloud Formation Stack` using `Serverless Framework` syntax: <https://www.serverless.com/framework/docs/providers/aws/cli-reference/deploy/>
 
-The stack lives in `infrastructure/serverless/platform` and is deployed with `cd infrastructure/serverless/platform && serverless deploy`. It creates:
+The stack lives in `infrastructure/serverless/platform`. It creates:
 
 - An x86_64 EC2 instance in the default VPC of the account, running Amazon Linux 2023 with Docker.
-- An IAM role for AWS Systems Manager Session Manager, which also lets the instance read the code package.
+- An IAM role for AWS Systems Manager, which lets the instance read the code package and receive commands.
 - A security group without inbound rules.
 - A private S3 bucket for the code package.
 - SSM parameters with the instance id and the bucket name: `/saas-subscriptions-platform/InstanceId` and `/saas-subscriptions-platform/CodeBucketName`.
 
-Once the stack is deployed, the code reaches the instance through the bucket. Only the files the platform runs are packaged, not the tests, the documents or the stack itself:
+Deployment order:
 
-```bash
-BUCKET=$(aws ssm get-parameter --name /saas-subscriptions-platform/CodeBucketName --query Parameter.Value --output text)
-git archive --format=tar.gz -o /tmp/platform.tar.gz HEAD infrastructure/compose infrastructure/flink infrastructure/python infrastructure/scripts src tests/platform/flink_smoke_job.py tests/platform/submit_smoke_job.sh
-aws s3 cp /tmp/platform.tar.gz s3://$BUCKET/platform.tar.gz
-```
-
-Open a session on the instance from the EC2 console (Connect, Session Manager) and start the platform:
-
-```bash
-sudo -i
-cd /opt/platform
-aws s3 cp s3://<bucket>/platform.tar.gz . && tar xzf platform.tar.gz
-docker compose -f infrastructure/compose/docker-compose.yml up -d --build
-```
+1. Deploy the stack: `cd infrastructure/serverless/platform && serverless deploy`
+2. Commit your changes and run `infrastructure/scripts/deploy.sh`. It packages the committed files that the platform runs (not the tests, the documents or the stack), uploads the package to the bucket and starts the platform on the instance with AWS Systems Manager Run Command, waiting until it ends. Run it again to update the code.
 
 ### Remove
 
