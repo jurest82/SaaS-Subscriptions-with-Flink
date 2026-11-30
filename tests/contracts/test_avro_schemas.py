@@ -46,7 +46,7 @@ def build_event(**overrides):
     return event
 
 
-def test_membership_event_has_the_fields_of_the_statement(event_schema):
+def test_membership_event_has_the_fields_of_the_requirements(event_schema):
     assert [field['name'] for field in event_schema['fields']] == EVENT_FIELDS
 
 

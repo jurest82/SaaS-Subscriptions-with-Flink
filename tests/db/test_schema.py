@@ -1,4 +1,5 @@
 import os
+import time
 from decimal import Decimal
 from pathlib import Path
 
@@ -9,6 +10,7 @@ DB_PATH = Path(__file__).resolve().parents[2] / 'src' / 'db'
 DATABASE_URL = os.environ.get('DATABASE_URL',
                               'postgresql://saas:saas@postgres:5432/saas')
 
+STARTUP_WAIT_SECONDS = 180
 COUNTRIES = {'CO', 'MX', 'DO'}
 PLAN_USD_PRICES = {
     'emprendedor': Decimal('10'),
@@ -25,13 +27,18 @@ def run_script(connection, file_name):
 
 @pytest.fixture(name='db')
 def fixture_db():
-    try:
-        connection = psycopg.connect(DATABASE_URL,
-                                     autocommit=True,
-                                     connect_timeout=5)
-    except psycopg.OperationalError as error:
-        pytest.fail(f'PostgreSQL is not available at {DATABASE_URL}. '
-                    f'Start it with "docker compose up -d postgres". {error}')
+    deadline = time.time() + STARTUP_WAIT_SECONDS
+    while True:
+        try:
+            connection = psycopg.connect(DATABASE_URL,
+                                         autocommit=True,
+                                         connect_timeout=5)
+            break
+        except psycopg.OperationalError as error:
+            if time.time() > deadline:
+                pytest.fail(f'PostgreSQL is not available at {DATABASE_URL}. '
+                            f'The development container starts it. {error}')
+            time.sleep(3)
     with connection:
         run_script(connection, 'schema.sql')
         run_script(connection, 'seed.sql')
