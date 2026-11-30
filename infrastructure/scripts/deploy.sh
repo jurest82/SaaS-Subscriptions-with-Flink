@@ -42,7 +42,7 @@ PARAMETERS=$(jq -n \
         "cd \($dir)",
         "aws s3 cp s3://\($bucket)/platform.tar.gz .",
         "tar xzf platform.tar.gz",
-        "docker compose -f infrastructure/compose/docker-compose.yml up -d --build",
+        "docker compose -f infrastructure/compose/docker-compose.yml up -d --build > /tmp/platform-compose.log 2>&1 || { tail -n 40 /tmp/platform-compose.log; exit 1; }",
         "docker ps"
     ]}')
 COMMAND_ID=$(aws ssm send-command \
