@@ -1,0 +1,44 @@
+{
+  "type": "record",
+  "name": "MembershipEvent",
+  "namespace": "saas.subscriptions",
+  "doc": "A membership event emitted by the generator.",
+  "fields": [
+    {
+      "name": "event_id",
+      "type": "string",
+      "doc": "Unique identifier. A duplicate repeats it."
+    },
+    {
+      "name": "event_time",
+      "type": { "type": "long", "logicalType": "timestamp-millis" },
+      "doc": "Real time of the event."
+    },
+    {
+      "name": "customer_id",
+      "type": "string",
+      "doc": "Customer, for example C000001."
+    },
+    {
+      "name": "country",
+      "type": "string",
+      "doc": "CO, MX or DO."
+    },
+    {
+      "name": "segment",
+      "type": "string",
+      "doc": "pyme or contador."
+    },
+    {
+      "name": "event_type",
+      "type": "string",
+      "doc": "purchase, upgrade, downgrade or churn."
+    },
+    {
+      "name": "plan_id",
+      "type": ["null", "string"],
+      "default": null,
+      "doc": "New plan: emprendedor, pyme, pro or plus. Null in churn."
+    }
+  ]
+}

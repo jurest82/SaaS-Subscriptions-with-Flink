@@ -1,0 +1,37 @@
+replication_factor: 1
+
+topics:
+  - name: membership_events
+    producer: generator
+    key: customer_id
+    partitions: 3
+    retention_ms: 3600000
+    schema: avro/membership_event.avsc
+
+  - name: membership_events_enriched
+    producer: flink
+    key: customer_id
+    partitions: 3
+    retention_ms: 3600000
+    schema: null
+
+  - name: mrr_movements
+    producer: flink
+    key: customer_id
+    partitions: 3
+    retention_ms: 3600000
+    schema: null
+
+  - name: metrics
+    producer: flink
+    key: null
+    partitions: 1
+    retention_ms: 600000
+    schema: null
+
+  - name: customers_initial
+    producer: generator
+    key: customer_id
+    partitions: 3
+    retention_ms: 86400000
+    schema: avro/customer_initial.avsc

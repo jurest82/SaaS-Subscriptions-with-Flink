@@ -1,0 +1,28 @@
+{
+  "type": "record",
+  "name": "CustomerInitial",
+  "namespace": "saas.subscriptions",
+  "doc": "A customer of the initial base that the platform loads when it is reset.",
+  "fields": [
+    {
+      "name": "customer_id",
+      "type": "string",
+      "doc": "Customer, for example C000001."
+    },
+    {
+      "name": "country",
+      "type": "string",
+      "doc": "CO, MX or DO."
+    },
+    {
+      "name": "segment",
+      "type": "string",
+      "doc": "pyme or contador."
+    },
+    {
+      "name": "plan_id",
+      "type": "string",
+      "doc": "Plan of the customer in the initial base."
+    }
+  ]
+}
