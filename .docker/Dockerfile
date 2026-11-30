@@ -1,4 +1,4 @@
-FROM python:3.13-slim-bookworm AS python-base
+FROM python:3.12-slim-bookworm AS python-base
 FROM node:24-bookworm-slim AS img-base
 
 # Arguments
