@@ -9,10 +9,12 @@ split_complex_comprehension = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src", "tests/platform", "infrastructure/scripts"]
 addopts = "-v"
 
 [tool.pylint]
 max-line-length = 80
+ignored-modules = ["pyflink"]
 ignore-paths = ["^node_modules/.*$", "^\\.serverless/.*$"]
 disable = [
     "C0111",  # missing-docstring

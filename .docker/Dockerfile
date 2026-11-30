@@ -73,5 +73,5 @@ RUN pip3 install diagrams
 # Test tooling and the AWS SDK for local linting and autocomplete
 RUN pip3 install boto3 pytest pytest-cov
 # Libraries used by the contracts and their tests
-RUN pip3 install fastavro==1.13.1 pyyaml==6.0.4 "psycopg[binary]==3.3.9"
+RUN pip3 install fastavro==1.13.1 pyyaml==6.0.4 "psycopg[binary]==3.3.9" "confluent-kafka[avro,schemaregistry]==2.16.2"
 USER $USER
