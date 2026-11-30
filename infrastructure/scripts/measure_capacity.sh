@@ -45,7 +45,7 @@ if [ "$(field "$OUTPUT" jobs_running)" -lt 1 ]; then
 fi
 
 echo "Starting the load: $RATE events per second for $DURATION seconds."
-remote "cd $REMOTE_DIR && (docker rm -f SaasLoadProducer || true) && LOAD_RATE=$RATE LOAD_DURATION=$DURATION docker compose -f infrastructure/compose/docker-compose.yml --profile load up -d load-producer" > /dev/null
+remote "cd $REMOTE_DIR && (docker rm -f SaasLoadProducer || true) && LOAD_RATE=$RATE LOAD_DURATION=$DURATION docker compose -f infrastructure/compose/docker-compose.yml --profile load up -d load-producer > /tmp/load-compose.log 2>&1 || { tail -n 40 /tmp/load-compose.log >&2; exit 1; }" > /dev/null
 
 START=$(date +%s)
 MAX_LAG=0
