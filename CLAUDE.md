@@ -16,13 +16,58 @@ The solution to a technical challenge for a Data Lead role: a platform, publishe
 - **Evaluation script:** reset (100,000 customers and the initial MRR), start (the 3 streams move and the metrics change), 3,000 events per second for 5 minutes (the lag of Flink does not grow), churn spike in Mexico (the MRR of Mexico falls and the NRR drops in less than 5 seconds), upgrade campaign in Colombia (the expansion MRR rises), price change (the next purchases of that plan bring the new MRR), Flink failure (the job recovers by itself and the metrics continue without jumps), pause (the difference in Verification is 0.00) and reset (everything returns to the exact initial state). If the URL is not available or the start does not work, the challenge is not passed.
 - **Deliverables:** the URL with user and password, access to this repository with its real commit history, and `DECISIONES.md` (at most 2 pages: the architecture diagram, how duplicates, late events, the previous plan of the customer and the price change are solved, three proposals of the AI that were rejected and why, and how it would go to production on AWS and Confluent Cloud for 10 times the volume, with its estimated monthly cost). A call of 45 minutes follows, in which the design is explained and a change requested at that moment is made live.
 
-The statement is ambiguous in places. The agent does not resolve an ambiguity on its own: it raises it, the user decides, and the decision goes into `DECISIONES.md` when the user asks for it. An example is the currency of the Dominican Republic, which the statement gives as USD and is probably an error.
+The statement is ambiguous in places. The agent does not resolve an ambiguity on its own: it raises it, the user decides, and the decision goes into `DECISIONES.md`. The agent may suggest when a decision is ready to be written there.
+
+Ambiguities resolved so far:
+
+- **Currency of the Dominican Republic:** the statement gives USD, which makes no sense next to an exchange rate to USD. The prices of the Dominican Republic are in its local currency, the Dominican peso (DOP).
+- **Out-of-order events against coherence:** the statement asks for coherent events and for 3 % of them to arrive late. A late event must not break the coherence of a customer, so Flink corrects the movements when it arrives (see the out-of-order bullet below).
+- **MRR of the customer before an event:** it is what the customer was paying, not the current price of the old plan.
+
+Ambiguities still open, to be raised with the user when their element is planned:
+
+- **Reactivation:** whether a customer that cancelled can buy again, and whether that purchase is a `new` movement.
+- **Plans at the extremes:** what happens to an upgrade from the highest plan or a downgrade from the lowest, and how the plans are ordered.
+- **Late event and price change:** which price applies to an event that happened before a price change but arrives after it.
+- **Dashboard and Verification:** the dashboard is never fed from stored data, while Verification stores every movement. Verification is a separate consumer of `mrr_movements` that the dashboard does not read.
 
 ## Stack decisions made so far
 
-- The platform runs on AWS, with managed services where they fit. Confluent Cloud is not used.
-- The Flink job is written in Python (PyFlink).
-- The infrastructure is deployed with the Serverless Framework, which can also deploy Lambda functions if the design needs them.
+- **Platform:** one AWS virtual machine that runs every component as a container with Docker Compose. The statement allows it, and the Schema Registry has to be a container anyway (see the Flink bullet), so mixing managed services with containers would add network and permissions work for little gain. Amazon MSK and Amazon Managed Service for Apache Flink are only the answer to the production question in `DECISIONES.md`. Confluent Cloud is not used because it is not needed: the statement mentions it only for that same question.
+- **Early check:** in the environment element, measure the virtual machine at 3,000 events per second before building on top of it. If it does not hold, the managed services are discussed again.
+- **Flink:** the job is written in Python (PyFlink 2.3). Every image of the project uses Python 3.12, so the code runs on the same version everywhere: PyFlink 2.3 supports Python 3.9 to 3.12, and Managed Service for Apache Flink 2.3 also runs 3.12. The Flink Table API reads Avro with a Confluent-compatible Schema Registry, so the registry runs as a container. AWS Glue Schema Registry was not used because it has no PyFlink support that could be verified.
+- **Messages:** Avro, with the schemas in the Schema Registry. The key of every message is `customer_id`, so the events of a customer go to the same partition in order. The topics are `membership_events`, `membership_events_enriched`, `mrr_movements`, `metrics` (the real-time metrics that feed the dashboard) and `customers_initial` (the initial customers).
+- **Movement windows:** the 10-second windows of the movements use the event time, not the arrival time, so a movement is counted where it happened. A late event corrects the window it belongs to. How the current window shows partial results within 5 seconds, and how the dashboard receives the corrections, is decided in the Flink element.
+- **Out-of-order events of a customer:** Flink processes every event on arrival, keeps a short history of the recent events of each customer, and when a late event arrives it puts it in order and corrects the movements already emitted. A correction is a message with the same movement type as the movement it fixes and the delta that fixes it, so the sums by type (the Quick Ratio, for example) stay right. A field tells the corrections apart when the messages are counted. The exact design is decided in the plan of the Flink element.
+- **Duplicates:** Flink keeps the `event_id` values of the recent events of each customer, in the same history used for the out-of-order events, for about 2 minutes. The maximum gap between a duplicate and its original is 30 seconds, the maximum delay of the statement, and the limit is valid because the generator is ours. A repeated `event_id` is discarded and counted.
+- **Prices:** Flink reloads the `plans` and `fx_rates` tables from PostgreSQL every second and keeps them in memory, so a price change applies to later events with no restart. The MRR of a customer before an event is what the customer was paying (kept in the state of the customer), not the current price of the old plan.
+- **Failure recovery:** Flink saves its state every 1 to 2 seconds and recovers from the last copy. The output topics are written with Kafka transactions (exactly once), so a recovery does not repeat messages, at the cost of a delay of up to one checkpoint interval, which must fit in the 5 seconds. If the measured delay does not fit, `mrr_movements` and `membership_events_enriched` fall back to repeated messages that the consumers ignore. The Kafka sink configuration is verified against the documentation in the plan of the Flink element.
+- **Money:** exact decimals everywhere (`Decimal` in Python, `NUMERIC` in PostgreSQL, `DECIMAL` in Flink, the Avro `decimal` type in the messages), never `float`. The only rounding is the conversion of a local price to USD. The exchange rates are fixed, with no way to change them from the interface.
+- **Initial customers:** the 100,000 customers are built once, from a fixed seed, by the generator, which publishes them to the topic `customers_initial`. Flink consumes that topic to fill its state. Flink does not build the list on its own, so there is a single source of truth.
+- **Reset:** "Reiniciar" stops the generator, stops the Flink job, deletes its saved state, clears the topics and the stored movements, publishes the initial customers again and starts the job from scratch, so the initial state is exact by construction. The dashboard pauses for a few seconds while the job starts, and that time is measured.
+- **Infrastructure:** deployed with the Serverless Framework, which creates the virtual machine and its network, and can also deploy Lambda functions if the design needs them.
+
+## Work plan
+
+The solution is built in 10 elements, in this order. Each one is discussed with the user, planned in plan mode, approved, implemented and verified. The elements that carry the most risk (the environment and the Flink job) were discussed first, and the rest are discussed when their turn comes.
+
+1. **Data contracts:** the topics, the Avro schemas and the PostgreSQL tables (`plans` and `fx_rates`). Discussed and decided. The plan is pending.
+2. **Execution environment:** the virtual machine, Docker Compose, the Schema Registry and how it is deployed. The platform is decided. The plan is pending.
+3. **Event generator:** the emitter with an adjustable rate, the event mix, the duplicates, the delays and the initial customers. Not discussed yet.
+4. **Flink job:** deduplication, previous plan, price change, enrichment, movements and recovery. Discussed and decided. The plan is pending.
+5. **Flink metrics:** the 7 metrics and the `metrics` topic. Not discussed yet.
+6. **Control backend:** the buttons, the scenarios, the price change form, the Flink failure and the bridge from the topics to the browser. Not discussed yet.
+7. **Dashboard:** the four sections, protected with user and password. Not discussed yet.
+8. **Verification:** the store of `mrr_movements` and the difference, which must be 0.00. Not discussed yet.
+9. **Deployment and access:** the public URL, the authentication, the restart of the containers and a backup image of the machine. Not discussed yet.
+10. **`DECISIONES.md`:** the final document, written with the user.
+
+Checks still pending:
+
+- The virtual machine at 3,000 events per second for 5 minutes.
+- The time that the Flink job takes to start after a reset.
+- The delay of the Kafka transactional sink against the 5 seconds, and its configuration in the documentation.
+- How Flink receives the Avro schemas with a Confluent-compatible Schema Registry in PyFlink.
 
 ## How to work in this repository
 
@@ -31,8 +76,17 @@ Nothing from this project is installed directly on the host. Everything (the `aw
 - **The agent does not run commands that change state** in AWS or in the remote repository: deployments, creating, updating or deleting stacks or resources, writes to a deployed database, `git push` and anything else that writes. It gives the command and the user runs it.
 - **Read-only commands are fine:** `serverless print` and `serverless package`, `aws ... describe-*`, `get-*` and `list-*`, `cfn-lint`, formatting checks, and `git` commands that only read.
 - **One element is built at a time, step by step.** Each element is planned first, the user reviews and approves the plan, and then it is implemented and verified. Nothing is implemented in a rush or ahead of what the user asked for.
+- **Decisions are not set in stone.** What is decided while planning an element can change during the plan mode or the implementation, if the agent or the user finds a better way. The agent proposes the change and the user approves it.
 - **The user must understand and be able to defend every piece,** because the evaluation includes a call in which the design is explained and changed live. Prefer simple designs and explain what each piece does and why it is there.
-- **`DECISIONES.md` is written only when the user asks for it.** The agent does not fill it with decisions on its own.
+- **`DECISIONES.md` and `CLAUDE.md` are edited with the user.** The agent suggests when a decision or a preference should be written there, and writes it once the user agrees. It does not fill `DECISIONES.md` with decisions on its own.
+- **`CLAUDE.md` is the single record of the user's preferences,** so the project can be continued from another computer. Preferences, settings and recommendations go here, not only in the agent's memory.
+- **Give honest opinions.** When the user changes their mind, the agent says whether new facts justify changing its recommendation or whether it is only agreeing. It also says what it underestimated in the option it ends up recommending.
+- **Rejected proposals are recorded.** `DECISIONES.md` must list three proposals of the AI that the user rejected, with the reason. When the user rejects or overrides a proposal of the agent for a technical reason, the agent suggests adding it to that section.
+- **The agent talks to the user in Spanish,** with every accent, and keeps code identifiers in English.
+- **The user is an expert in AWS serverless and application development, not in Kafka or Flink.** Explain a streaming concept with a short example, one at a time, and give a recommendation with its trade-offs so the user can decide.
+- **The checks run in the container:** `docker exec SaasSubscriptions sh -c 'cd /app && npx prettier --check . && npm run spell'`. Do not run `npm` or `npx` on the host.
+- **Keep the answers short and simple.** Explain in a few plain sentences, without long lists, so the user can follow the thread. Expand only when asked.
+- **The repository stays generic.** The company that set the challenge is not named in any file, because the user plans to reuse the case to teach data engineering.
 - **Commits are made only when the user asks for them.** See the commit convention below.
 - **Verify every claim about AWS, Flink, Kafka or any library against its official documentation** before writing it into code or documentation. Do not answer from memory.
 

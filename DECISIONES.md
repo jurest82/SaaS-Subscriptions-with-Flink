@@ -2,7 +2,9 @@
 
 ## Arquitectura
 
-_Pendiente._
+Todos los componentes corren como contenedores en una sola máquina virtual de AWS. El enunciado lo permite y el Schema Registry tiene que ser un contenedor de todos modos, porque la integración de PyFlink que se pudo verificar es con un registro compatible con Confluent y no con AWS Glue. Mezclar servicios administrados con contenedores agregaba trabajo de red y permisos sin una ganancia clara.
+
+El costo de esta decisión es que todo vive en una sola máquina: si se cae, todo se detiene. Se valida con una prueba de carga a 3.000 eventos por segundo durante 5 minutos.
 
 ## Duplicados
 
@@ -22,12 +24,16 @@ _Pendiente._
 
 ## Propuestas de la IA que rechacé
 
-_Pendiente._
+1. **Calcular los 100.000 clientes iniciales con la misma función en el generador y en Flink.** La IA propuso que cada componente armara la lista con una semilla fija, para no guardar nada. La rechacé porque no hay una fuente única de la verdad: si el código de uno se desfasa o uno falla a mitad, los datos no cuadran. Un solo componente arma la lista y la publica en un tópico que Flink consume.
+2. **Contar el evento tardío en la ventana de 10 segundos en la que llegó.** La IA propuso ventanas por hora de llegada porque son más simples. Las rechacé porque las ventanas por hora del evento reflejan cuándo ocurrió el movimiento y dan más poder analítico. Si llega un evento tardío, se corrige la ventana a la que pertenece.
+3. **Evitar el desorden de eventos de un mismo cliente desde el generador.** La IA propuso que el generador no emitiera otro evento de un cliente mientras uno suyo estuviera retrasado. La rechacé porque en un sistema real el productor no controla qué eventos llegan tarde: esa opción esconde el problema en lugar de resolverlo.
 
 ## Producción en AWS y Confluent Cloud para 10 veces el volumen
 
-_Pendiente._
+En producción, Kafka pasaría a Amazon MSK y el job de Flink a Amazon Managed Service for Apache Flink, que ya trae los checkpoints y la recuperación automática. El costo mensual estimado se calcula al final.
 
 ## Ambigüedades del enunciado
 
-_Pendiente._
+- **Moneda de República Dominicana:** el enunciado indica USD, pero el resto de los países usa su moneda local y la tabla `fx_rates` guarda una tasa a USD por moneda. Los precios de República Dominicana se manejan en pesos dominicanos (DOP), para que la tasa de cambio tenga sentido.
+- **Eventos tardíos frente a coherencia:** el enunciado pide eventos coherentes y que el 3 % llegue tarde. Un evento tardío no puede romper la coherencia de un cliente, así que Flink corrige los movimientos cuando llega.
+- **MRR anterior del cliente:** es lo que el cliente venía pagando, no el precio actual del plan anterior.
