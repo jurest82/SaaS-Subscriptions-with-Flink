@@ -69,13 +69,7 @@ The solution is built in 10 elements, in this order. Each one is discussed with 
 
 Checks still pending:
 
-- The virtual machine at 3,000 events per second for 5 minutes. On the instance, with the platform up (it submits the smoke job by itself), run the load producer, and watch the lag of the smoke job and the use of the machine (the user runs these commands; `LOAD_RATE` and `LOAD_DURATION` change the load, 3,000 and 300 by default):
-
-  ```bash
-  docker compose -f infrastructure/compose/docker-compose.yml --profile load up load-producer
-  docker exec SaasKafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --describe --group smoke
-  docker stats --no-stream
-  ```
+- The virtual machine at 3,000 events per second for 5 minutes, measured by the user with the optional last step of the deployment, `infrastructure/scripts/measure_capacity.sh` (it starts the load producer on the instance with SSM Run Command and samples the lag of the smoke job and the use of the machine with `sample_capacity.sh`, which `deploy.sh` ships to the instance).
 
   The result decides the instance size, and it is measured again in the Flink element with the real job.
 

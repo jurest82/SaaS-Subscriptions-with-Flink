@@ -81,7 +81,8 @@ The stack lives in `infrastructure/serverless/platform`. It creates:
 Deployment order:
 
 1. Deploy the stack: `cd infrastructure/serverless/platform && serverless deploy`
-2. Commit your changes and run `infrastructure/scripts/deploy.sh`. It packages the committed files that the platform runs (not the tests, the documents or the stack), uploads the package to the bucket and starts the platform on the instance with AWS Systems Manager Run Command, waiting until it ends. Run it again to update the code.
+2. Run `infrastructure/scripts/deploy.sh`. It packages the files that the platform runs, uploads the package to the bucket and starts the platform on the instance with AWS Systems Manager Run Command, waiting until it ends. Run it again to update the code.
+3. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It sends 3,000 events per second to the platform for 5 minutes, and prints the lag of the smoke job and the use of the machine every 30 seconds, with a summary at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
 
 ### Remove
 
