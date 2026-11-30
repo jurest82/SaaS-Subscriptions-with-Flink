@@ -4,6 +4,7 @@ Resources:
     Properties:
       ImageId: ${self:custom.platform.imageId}
       InstanceType: ${self:custom.platform.instanceType}
+      AvailabilityZone: !Select [0, !GetAZs '']
       IamInstanceProfile: !Ref InstanceProfile
       SecurityGroupIds:
         - !GetAtt InstanceSecurityGroup.GroupId
