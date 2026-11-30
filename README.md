@@ -78,11 +78,11 @@ The stack lives in `infrastructure/serverless/platform` and is deployed with `cd
 - A private S3 bucket for the code package.
 - SSM parameters with the instance id and the bucket name: `/saas-subscriptions-platform/InstanceId` and `/saas-subscriptions-platform/CodeBucketName`.
 
-Once the stack is deployed, the code reaches the instance through the bucket:
+Once the stack is deployed, the code reaches the instance through the bucket. Only the files the platform runs are packaged, not the tests, the documents or the stack itself:
 
 ```bash
 BUCKET=$(aws ssm get-parameter --name /saas-subscriptions-platform/CodeBucketName --query Parameter.Value --output text)
-git archive --format=tar.gz -o /tmp/platform.tar.gz HEAD
+git archive --format=tar.gz -o /tmp/platform.tar.gz HEAD infrastructure/compose infrastructure/flink infrastructure/python infrastructure/scripts src tests/platform/flink_smoke_job.py tests/platform/submit_smoke_job.sh
 aws s3 cp /tmp/platform.tar.gz s3://$BUCKET/platform.tar.gz
 ```
 
