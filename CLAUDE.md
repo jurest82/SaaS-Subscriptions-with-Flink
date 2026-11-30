@@ -77,6 +77,7 @@ Nothing from this project is installed directly on the host. Everything (the `aw
 - **Read-only commands are fine:** `serverless print` and `serverless package`, `aws ... describe-*`, `get-*` and `list-*`, `cfn-lint`, formatting checks, and `git` commands that only read.
 - **One element is built at a time, step by step.** Each element is planned first, the user reviews and approves the plan, and then it is implemented and verified. Nothing is implemented in a rush or ahead of what the user asked for.
 - **Every plan is checked against the statement.** Before presenting the plan of an element, the agent rereads the PDF of the challenge (it is not in the repository: it is in the Downloads folder of the user, as `~/Downloads/Prueba_*.pdf`, and the agent reads it without asking) and compares it with what has been decided, so that every requirement is covered. The plan includes a short table: requirement of the statement, and where the plan covers it. If the file is not found, the agent asks the user for its path.
+- **Every element ships with its tests, and every test must prove something.** A test that only restates a value of a configuration file cannot fail for a real reason, so it is not written. Unit and integration tests prove that the element works, and they run with `docker exec SaasSubscriptions sh -c 'cd /app && python -m pytest'`. The integration tests use the `postgres` service of `.docker/docker-compose.yml`, started with `docker compose -f .docker/docker-compose.yml up -d postgres`.
 - **Decisions are not set in stone.** What is decided while planning an element can change during the plan mode or the implementation, if the agent or the user finds a better way. The agent proposes the change and the user approves it.
 - **The user must understand and be able to defend every piece,** because the evaluation includes a call in which the design is explained and changed live. Prefer simple designs and explain what each piece does and why it is there.
 - **`DECISIONES.md` and `CLAUDE.md` are edited with the user.** The agent suggests when a decision or a preference should be written there, and writes it once the user agrees. It does not fill `DECISIONES.md` with decisions on its own.
@@ -85,7 +86,8 @@ Nothing from this project is installed directly on the host. Everything (the `aw
 - **Rejected proposals are recorded.** `DECISIONES.md` must list three proposals of the AI that the user rejected, with the reason. When the user rejects or overrides a proposal of the agent for a technical reason, the agent suggests adding it to that section.
 - **The agent talks to the user in Spanish,** with every accent, and keeps code identifiers in English.
 - **The user is an expert in AWS serverless and application development, not in Kafka or Flink.** Explain a streaming concept with a short example, one at a time, and give a recommendation with its trade-offs so the user can decide.
-- **The checks run in the container:** `docker exec SaasSubscriptions sh -c 'cd /app && npx prettier --check . && npm run spell'`. Do not run `npm` or `npx` on the host.
+- **The checks run in the container:** `docker exec -w /app SaasSubscriptions npm run lint`. Do not run `npm` or `npx` on the host.
+- **Do not over-document.** Write only the documentation that someone needs, and do not repeat in a document what a file already says (a table that copies a configuration file, for example), because the copy goes stale. `CLAUDE.md` is for the agent and the READMEs are for people: do not put agent instructions in a README, and do not copy into a README what is already in `CLAUDE.md` or `DECISIONES.md`.
 - **Keep the answers short and simple.** Explain in a few plain sentences, without long lists, so the user can follow the thread. Expand only when asked.
 - **The repository stays generic.** The company that set the challenge is not named in any file, because the user plans to reuse the case to teach data engineering.
 - **Commits are made only when the user asks for them.** See the commit convention below.
@@ -94,8 +96,10 @@ Nothing from this project is installed directly on the host. Everything (the `aw
 ## Repository structure
 
 - `.docker/`: the multi-stage `Dockerfile` (`img-base`, then `img-dev`), `docker-compose.yml`, and the `git.sh`, `aws.sh` and `entrypoint.sh` scripts that the development container runs on creation.
-- Root configuration: `package.json` (the `format`, `format:check` and `spell` scripts), `pyproject.toml` (yapf and pylint), `.prettierrc.json`, `.markdownlint.json`, `cspell.json`, `.gitattributes`, `.devcontainer.json` and `.claude/settings.json` (the commands that the agent may run without asking).
+- Root configuration: `package.json` (the `format`, `format:check`, `lint` and `spell` scripts), `pyproject.toml` (yapf and pylint), `.prettierrc.json`, `.markdownlint.json`, `cspell.json`, `.gitattributes`, `.devcontainer.json` and `.claude/settings.json` (the commands that the agent may run without asking).
 - `.envs/`: git-ignored credentials, copied from the `*.example` files.
+- `src/`: the source code of the solution. `src/contracts/` has the Avro schemas, `topics.yml` and the specification of the messages (its `README.md`), and `src/db/` has the PostgreSQL schema and seed.
+- `tests/`: the unit and integration tests, in one folder per element (`tests/contracts/`, `tests/db/`).
 
 The folders of each element of the solution are added as the element is planned.
 
@@ -113,7 +117,7 @@ Serverless Framework, CLI only, no Serverless Dashboard: no `org:` or `app:` key
 
 ## Formatting
 
-`npm run format` runs Prettier (JSON, YAML and Markdown) and `yapf` (Python, configured in `pyproject.toml`). `npm run format:check` checks without writing. `pylint` uses the same `pyproject.toml`.
+`npm run format` runs Prettier (JSON, YAML and Markdown) and `yapf` (Python, configured in `pyproject.toml`). `npm run format:check` checks without writing. `npm run lint` runs `pylint` over every Python file, with the same `pyproject.toml`.
 
 `npm run spell` runs cspell on Markdown, Python, SQL and YAML. Every word it reports that is correct (a service name, an identifier) goes into `words` in `cspell.json`, in alphabetical order (ignoring case) and lowercase, so the editor and the command agree. Run it before each commit and leave it with zero issues. Misspelled words are fixed in the text, not added to the dictionary.
 
@@ -142,4 +146,4 @@ When a commit touches several things, reflect each one in its own bullet. If the
 
 ## Changelog convention
 
-`CHANGELOG.md` follows Keep a Changelog, with dates as `dd/mm/yyyy`. It lists the final state of each release under `### Added`, `### Changed`, `### Fixed` or `### Removed`, and not the fixes made along the way before something shipped. The work in progress goes under `## [Unreleased]`, with no version and no date. It becomes a `## [x.x.x] - dd/mm/yyyy` release only when the user closes the working branch. Update the changelog in the same change that adds a feature.
+`CHANGELOG.md` follows Keep a Changelog, with dates as `dd/mm/yyyy`. Every entry describes something finished, because the work is merged once: an incomplete piece (a skeleton of a document, a configuration that will change) is listed only when it is complete. It lists the final state of each release under `### Added`, `### Changed`, `### Fixed` or `### Removed`, and not the fixes made along the way before something shipped. The work in progress goes under `## [Unreleased]`, with no version and no date. It becomes a `## [x.x.x] - dd/mm/yyyy` release only when the user closes the working branch. Update the changelog in the same change that adds a feature.
