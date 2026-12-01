@@ -2,6 +2,7 @@ import heapq
 import itertools
 import random
 import uuid
+from array import array
 from datetime import timedelta
 
 from generator.population import (COUNTRIES, PLANS, PYME_SHARE,
@@ -22,20 +23,15 @@ SCENARIOS = {
 }
 SCENARIO_SHARE = 0.8
 SCENARIO_SECONDS = 60
+
+COUNTRY_NAMES = list(COUNTRIES)
+SEGMENT_NAMES = ['pyme', 'contador']
+CANCELLED = 255
+ALL_PLANS = list(range(len(PLANS)))
 CHANGES = {
-    'upgrade': (PLANS[:-1], 1),
-    'downgrade': (PLANS[1:], -1)
+    'upgrade': (ALL_PLANS[:-1], 1),
+    'downgrade': (ALL_PLANS[1:], -1)
 }
-
-
-class Customer:
-    __slots__ = ('country', 'plan', 'segment', 'index')
-
-    def __init__(self, country, plan, segment, index):
-        self.country = country
-        self.plan = plan
-        self.segment = segment
-        self.index = index
 
 
 class Scenario:
@@ -48,10 +44,15 @@ class Scenario:
 
 
 class Engine:
+    """Customers are numbers: C000123 is the customer 123.
+
+    The country, the segment, the plan and the position in its pool of every
+    customer are kept in compact arrays indexed by that number, and the pools
+    hold the numbers of the active customers of each country and plan.
+    """
 
     def __init__(self, rng=None):
         self.rng = rng or random.Random()
-        self.countries = list(COUNTRIES)
         self.country_weights = list(COUNTRIES.values())
         self.dispatch = {
             'purchase': self._purchase,
@@ -62,19 +63,15 @@ class Engine:
         self.reset()
 
     def reset(self):
-        self.initial_customers = build_initial_customers()
-        self.pools = {
-            country: {
-                plan: []
-                for plan in PLANS
-            }
-            for country in COUNTRIES
-        }
-        self.customers = {}
-        for customer in self.initial_customers:
-            self._add(customer['customer_id'], customer['country'],
-                      customer['plan_id'], customer['segment'])
-        self.next_id = len(self.initial_customers)
+        self.pools = [[array('I') for _ in PLANS] for _ in COUNTRY_NAMES]
+        self.country = bytearray()
+        self.segment = bytearray()
+        self.plan = bytearray()
+        self.slot = array('I')
+        for customer in build_initial_customers():
+            self._create(COUNTRY_NAMES.index(customer['country']),
+                         SEGMENT_NAMES.index(customer['segment']),
+                         PLANS.index(customer['plan_id']))
         self.scenarios = {}
         self.pending = []
         self.sequence = itertools.count()
@@ -82,8 +79,12 @@ class Engine:
         self.late = 0
         self.duplicates = 0
 
+    def initial_customers(self):
+        return build_initial_customers()
+
     def generate(self, now):
-        country = self.rng.choices(self.countries, self.country_weights)[0]
+        country = self.rng.choices(range(len(COUNTRY_NAMES)),
+                                   self.country_weights)[0]
         weights = self._weights(country, now)
         event_type = self.rng.choices(list(weights), list(weights.values()))[0]
         event = self.dispatch[event_type](country, now)
@@ -106,12 +107,13 @@ class Engine:
             raise ValueError(f'unknown scenario: {name}')
         country, event_type = SCENARIOS[name]
         ends_at = now + timedelta(seconds=SCENARIO_SECONDS)
-        self.scenarios[name] = Scenario(country, event_type, ends_at)
+        self.scenarios[name] = Scenario(COUNTRY_NAMES.index(country),
+                                        event_type, ends_at)
 
     def status(self, now):
         active = {
-            country: sum(len(pool) for pool in plans.values())
-            for country, plans in self.pools.items()
+            COUNTRY_NAMES[country]: sum(len(pool) for pool in pools)
+            for country, pools in enumerate(self.pools)
         }
         scenarios = [{
             'name':
@@ -134,26 +136,33 @@ class Engine:
             }
         }
 
-    def _add(self, customer_id, country, plan, segment):
-        pool = self.pools[country][plan]
-        self.customers[customer_id] = Customer(country, plan, segment,
-                                               len(pool))
-        pool.append(customer_id)
+    def _create(self, country, segment, plan):
+        number = len(self.plan)
+        self.country.append(country)
+        self.segment.append(segment)
+        self.plan.append(plan)
+        self.slot.append(0)
+        self._enter(number, plan)
+        return number
 
-    def _remove(self, customer_id):
-        customer = self.customers[customer_id]
-        pool = self.pools[customer.country][customer.plan]
+    def _enter(self, number, plan):
+        pool = self.pools[self.country[number]][plan]
+        self.slot[number] = len(pool)
+        pool.append(number)
+        self.plan[number] = plan
+
+    def _leave(self, number):
+        pool = self.pools[self.country[number]][self.plan[number]]
         last = pool.pop()
-        if last != customer_id:
-            pool[customer.index] = last
-            self.customers[last].index = customer.index
-        return customer
+        if last != number:
+            pool[self.slot[number]] = last
+            self.slot[last] = self.slot[number]
 
     def _plans_for(self, event_type):
         if event_type == 'purchase':
             return None
         if event_type == 'churn':
-            return PLANS
+            return ALL_PLANS
         return CHANGES[event_type][0]
 
     def _possible(self, country, event_type):
@@ -193,44 +202,39 @@ class Engine:
     def _draw(self, country, plans):
         pools = [self.pools[country][plan] for plan in plans]
         pool = self.rng.choices(pools, [len(pool) for pool in pools])[0]
-        customer_id = pool[self.rng.randrange(len(pool))]
-        return customer_id, self.customers[customer_id]
+        return pool[self.rng.randrange(len(pool))]
 
-    def _event(self, now, customer_id, customer, event_type, plan_id):
+    def _event(self, now, number, event_type, plan):
         return {
             'event_id':
                 str(uuid.UUID(int=self.rng.getrandbits(128), version=4)),
             'event_time':
                 now,
             'customer_id':
-                customer_id,
+                f'C{number:06d}',
             'country':
-                customer.country,
+                COUNTRY_NAMES[self.country[number]],
             'segment':
-                customer.segment,
+                SEGMENT_NAMES[self.segment[number]],
             'event_type':
                 event_type,
             'plan_id':
-                plan_id
+                None if plan is None else PLANS[plan]
         }
 
     def _purchase(self, country, now):
-        customer_id = f'C{self.next_id:06d}'
-        self.next_id += 1
-        plan = self.rng.choice(PLANS)
-        segment = 'pyme' if self.rng.random() < PYME_SHARE else 'contador'
-        self._add(customer_id, country, plan, segment)
-        return self._event(now, customer_id, self.customers[customer_id],
-                           'purchase', plan)
+        segment = 0 if self.rng.random() < PYME_SHARE else 1
+        plan = self.rng.randrange(len(PLANS))
+        number = self._create(country, segment, plan)
+        return self._event(now, number, 'purchase', plan)
 
     def _change(self, country, now, event_type):
         plans, step = CHANGES[event_type]
-        customer_id, customer = self._draw(country, plans)
-        plan = PLANS[PLANS.index(customer.plan) + step]
-        self._remove(customer_id)
-        self._add(customer_id, country, plan, customer.segment)
-        return self._event(now, customer_id, self.customers[customer_id],
-                           event_type, plan)
+        number = self._draw(country, plans)
+        plan = self.plan[number] + step
+        self._leave(number)
+        self._enter(number, plan)
+        return self._event(now, number, event_type, plan)
 
     def _upgrade(self, country, now):
         return self._change(country, now, 'upgrade')
@@ -239,10 +243,10 @@ class Engine:
         return self._change(country, now, 'downgrade')
 
     def _churn(self, country, now):
-        customer_id, customer = self._draw(country, PLANS)
-        self._remove(customer_id)
-        del self.customers[customer_id]
-        return self._event(now, customer_id, customer, 'churn', None)
+        number = self._draw(country, ALL_PLANS)
+        self._leave(number)
+        self.plan[number] = CANCELLED
+        return self._event(now, number, 'churn', None)
 
     def _push(self, deliver_at, event, kind):
         heapq.heappush(self.pending,

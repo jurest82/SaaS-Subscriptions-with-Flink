@@ -50,7 +50,7 @@ class Emitter:
                 self.running = False
                 self.engine.reset()
                 self.carry = 0.0
-                for customer in self.engine.initial_customers:
+                for customer in self.engine.initial_customers():
                     self.publisher.publish_customer(customer)
                 self.publisher.flush()
         finally:

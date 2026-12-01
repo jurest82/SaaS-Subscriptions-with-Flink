@@ -165,4 +165,3 @@ def test_reset_restores_the_initial_state():
         'duplicates': 0
     }
     assert engine.drain() == []
-    assert len(engine.customers) == 100000
