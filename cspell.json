@@ -41,6 +41,7 @@
     "rebalance",
     "saas",
     "taskmanager",
+    "tracemalloc",
     "urllib",
     "urlopen",
     "xlarge",

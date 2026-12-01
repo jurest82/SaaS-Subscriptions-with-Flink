@@ -188,17 +188,15 @@ services:
       kafka:
         condition: service_healthy
     command:
-      - /opt/kafka/bin/kafka-topics.sh
-      - --bootstrap-server
-      - kafka:9092
-      - --create
-      - --if-not-exists
-      - --topic
-      - smoke_out
-      - --partitions
-      - '3'
-      - --replication-factor
-      - '1'
+      - /bin/sh
+      - -c
+      - >
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
+        --create --if-not-exists --topic smoke_out --partitions 3
+        --replication-factor 1 --config retention.ms=3600000 &&
+        /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092
+        --alter --entity-type topics --entity-name smoke_out
+        --add-config retention.ms=3600000
     restart: 'no'
 
   smoke-job:

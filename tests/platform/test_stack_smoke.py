@@ -8,12 +8,13 @@ from pathlib import Path
 from urllib.request import urlopen
 
 import pytest
-from confluent_kafka import Consumer, Producer
+from confluent_kafka import Consumer, Producer, TopicPartition
+from confluent_kafka.admin import ConfigResource
 from confluent_kafka.schema_registry.avro import (AvroDeserializer,
                                                   AvroSerializer)
 from confluent_kafka.serialization import MessageField, SerializationContext
 
-from conftest import BOOTSTRAP_SERVERS, FLINK_REST_URL
+from conftest import BOOTSTRAP_SERVERS, FLINK_REST_URL, end_offsets
 
 SCHEMA_PATH = (Path(__file__).resolve().parents[2] / 'src' / 'contracts' /
                'avro' / 'membership_event.avsc')
@@ -86,7 +87,7 @@ def produce(registry, events):
     producer.flush(30)
 
 
-def consume(registry, run_id, count=EVENT_COUNT):
+def consume(registry, run_id, offsets, count=EVENT_COUNT):
     deserializer = AvroDeserializer(registry)
     consumer = Consumer({
         'bootstrap.servers': BOOTSTRAP_SERVERS,
@@ -95,7 +96,10 @@ def consume(registry, run_id, count=EVENT_COUNT):
         'isolation.level': 'read_committed',
         'enable.auto.commit': False
     })
-    consumer.subscribe([OUTPUT_TOPIC])
+    consumer.assign([
+        TopicPartition(OUTPUT_TOPIC, partition, offset)
+        for partition, offset in offsets.items()
+    ])
     received = []
     deadline = time.time() + READ_TIMEOUT_SECONDS
     while len(received) < count and time.time() < deadline:
@@ -117,13 +121,16 @@ def test_events_cross_the_platform_with_exact_decimals(registry):
         pytest.fail(f'The smoke job is not running. {SUBMIT_HINT}')
 
     warm_up_id = uuid.uuid4().hex[:8]
+    offsets = end_offsets(OUTPUT_TOPIC)
     produce(registry, build_events(warm_up_id, WARM_UP_COUNT))
-    assert len(consume(registry, warm_up_id, WARM_UP_COUNT)) == WARM_UP_COUNT
+    assert len(consume(registry, warm_up_id, offsets,
+                       WARM_UP_COUNT)) == WARM_UP_COUNT
 
     run_id = uuid.uuid4().hex[:8]
+    offsets = end_offsets(OUTPUT_TOPIC)
     events = build_events(run_id)
     produce(registry, events)
-    received = consume(registry, run_id)
+    received = consume(registry, run_id, offsets)
 
     assert sorted(value['event_id']
                   for _, value, _ in received) == sorted(event['event_id']
@@ -140,3 +147,9 @@ def test_events_cross_the_platform_with_exact_decimals(registry):
     p95 = statistics.quantiles(latencies, n=20)[-1]
     print(f'\nlatency p50={p50:.2f}s p95={p95:.2f}s')
     assert p95 < LATENCY_BUDGET_SECONDS
+
+
+def test_the_smoke_topic_keeps_one_hour_like_the_others(kafka_admin):
+    resource = ConfigResource(ConfigResource.Type.TOPIC, OUTPUT_TOPIC)
+    configs = kafka_admin.describe_configs([resource])[resource].result()
+    assert configs['retention.ms'].value == '3600000'

@@ -1,7 +1,9 @@
 import os
 import time
+import uuid
 
 import pytest
+from confluent_kafka import Consumer, TopicPartition
 from confluent_kafka.admin import AdminClient
 from confluent_kafka.schema_registry import SchemaRegistryClient
 
@@ -48,3 +50,22 @@ def fixture_registry():
     })
     wait_until(client.get_subjects, f'Schema Registry at {SCHEMA_REGISTRY_URL}')
     return client
+
+
+def end_offsets(topic):
+    consumer = Consumer({
+        'bootstrap.servers': BOOTSTRAP_SERVERS,
+        'group.id': f'offsets-{uuid.uuid4()}'
+    })
+    try:
+        partitions = consumer.list_topics(topic,
+                                          timeout=10).topics[topic].partitions
+        return {
+            partition:
+                consumer.get_watermark_offsets(TopicPartition(topic, partition),
+                                               timeout=10,
+                                               cached=False)[1]
+            for partition in partitions
+        }
+    finally:
+        consumer.close()
