@@ -87,7 +87,7 @@ Deployment order:
 1. Deploy the `budgets` stack.
 2. Deploy the `platform` stack.
 3. Run `infrastructure/scripts/deploy.sh`. It packages the files that the platform runs, uploads the package to the bucket and starts the platform on the instance with AWS Systems Manager Run Command, waiting until it ends. Run it again to update the code.
-4. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It sends 3,000 events per second to the platform for 5 minutes, and prints the lag of the smoke job and the use of the machine every 30 seconds, with a summary at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
+4. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It starts the event generator at 3,000 events per second for 5 minutes, prints the lag of the smoke job and the use of the machine every 30 seconds, and summarizes the result at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
 
 ### Remove
 
