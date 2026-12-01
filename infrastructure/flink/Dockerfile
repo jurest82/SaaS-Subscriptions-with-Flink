@@ -7,7 +7,7 @@ RUN apt-get update -y \
     && rm -rf /var/lib/apt/lists/* \
     && ln -s /usr/bin/python3 /usr/bin/python
 
-RUN pip3 install --no-cache-dir --break-system-packages apache-flink==2.3.0
+RUN pip3 install --no-cache-dir --break-system-packages apache-flink==2.3.0 "psycopg[binary]==3.3.9"
 
 ARG MAVEN=https://repo1.maven.org/maven2/org/apache/flink
 ARG KAFKA_CONNECTOR=flink-sql-connector-kafka-5.1.0-2.3.jar

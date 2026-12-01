@@ -50,7 +50,7 @@ trap pause_generator EXIT
 echo "Checking the platform on $INSTANCE_ID."
 OUTPUT=$(remote "$SAMPLE")
 if [ "$(field "$OUTPUT" jobs_running)" -lt 1 ]; then
-    echo "ERROR: the smoke job is not running on the instance." >&2
+    echo "ERROR: the membership job is not running on the instance." >&2
     exit 1
 fi
 remote "$GENERATOR status" > /dev/null

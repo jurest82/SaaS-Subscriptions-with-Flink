@@ -174,50 +174,41 @@ services:
       FLINK_PROPERTIES: |
         jobmanager.rpc.address: flink-jobmanager
         taskmanager.numberOfTaskSlots: 3
-        taskmanager.memory.process.size: 2g
+        taskmanager.memory.process.size: 3g
+        taskmanager.memory.task.off-heap.size: 512m
+        taskmanager.jvm-exit-on-oom: true
         execution.checkpointing.dir: file:///opt/flink/checkpoints
     volumes:
       - flink-checkpoints:/opt/flink/checkpoints
     restart: unless-stopped
 
-  smoke-topic:
-    image: apache/kafka:4.4.0
-    container_name: SaasSmokeTopic
-    logging: *default-logging
-    depends_on:
-      kafka:
-        condition: service_healthy
-    command:
-      - /bin/sh
-      - -c
-      - >
-        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092
-        --create --if-not-exists --topic smoke_out --partitions 3
-        --replication-factor 1 --config retention.ms=3600000 &&
-        /opt/kafka/bin/kafka-configs.sh --bootstrap-server kafka:9092
-        --alter --entity-type topics --entity-name smoke_out
-        --add-config retention.ms=3600000
-    restart: 'no'
-
-  smoke-job:
+  flink-job:
     build:
       context: ../flink
     platform: linux/amd64
-    container_name: SaasSmokeJob
+    container_name: SaasFlinkJob
     logging: *default-logging
     depends_on:
-      smoke-topic:
+      topics-init:
         condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
       flink-jobmanager:
         condition: service_started
       flink-taskmanager:
         condition: service_started
-      schema-registry:
-        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      DATABASE_URL: postgresql://saas:${POSTGRES_PASSWORD:-saas}@postgres:5432/saas
     volumes:
-      - ../../tests/platform:/opt/smoke:ro
-    command: ['sh', '/opt/smoke/submit_smoke_job.sh']
-    restart: 'no'
+      - ../../src:/opt/job/src:ro
+      - ../flink/submit_job.sh:/opt/job/submit_job.sh:ro
+      - flink-checkpoints:/opt/flink/checkpoints:ro
+    command: ['sh', '/opt/job/submit_job.sh']
+    restart: unless-stopped
 
 volumes:
   kafka-data:

@@ -8,8 +8,6 @@ PATHS=(
     infrastructure/python
     infrastructure/scripts
     src
-    tests/platform/flink_smoke_job.py
-    tests/platform/submit_smoke_job.sh
 )
 PACKAGE=/tmp/platform.tar.gz
 REMOTE_DIR=/opt/platform
