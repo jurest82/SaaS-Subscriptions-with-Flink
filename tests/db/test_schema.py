@@ -42,7 +42,10 @@ def fixture_db():
     with connection:
         run_script(connection, 'schema.sql')
         run_script(connection, 'seed.sql')
-        yield connection
+        try:
+            yield connection
+        finally:
+            run_script(connection, 'seed.sql')
 
 
 def test_every_plan_exists_in_every_country(db):
@@ -88,3 +91,22 @@ def test_the_seed_restores_a_changed_price(db):
     price = db.execute("SELECT monthly_price FROM plans "
                        "WHERE plan_id = 'pro' AND country = 'CO'").fetchone()[0]
     assert price == Decimal('200000')
+
+
+def test_changing_a_price_moves_its_updated_at_forward(db):
+    query = ("SELECT updated_at FROM plans "
+             "WHERE plan_id = 'pro' AND country = 'CO'")
+    before = db.execute(query).fetchone()[0]
+    db.execute("UPDATE plans SET monthly_price = 210000 "
+               "WHERE plan_id = 'pro' AND country = 'CO'")
+    after = db.execute(query).fetchone()[0]
+    assert after > before
+
+
+def test_a_price_that_does_not_change_keeps_its_updated_at(db):
+    query = ("SELECT updated_at FROM plans "
+             "WHERE plan_id = 'pro' AND country = 'MX'")
+    before = db.execute(query).fetchone()[0]
+    db.execute("UPDATE plans SET monthly_price = 210000 "
+               "WHERE plan_id = 'pro' AND country = 'CO'")
+    assert db.execute(query).fetchone()[0] == before
