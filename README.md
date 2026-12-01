@@ -28,14 +28,14 @@ The design decisions of the project are in [DECISIONES.md](DECISIONES.md).
 
 The platform runs as containers: Apache Kafka, Confluent Schema Registry, Apache Flink, PostgreSQL and the event generator. [`infrastructure/compose/docker-compose.yml`](infrastructure/compose/docker-compose.yml) defines them, and the development container starts them with the rest of the project, so what runs in Visual Studio Code is what the virtual machine runs.
 
-The `topics-init` service creates the Kafka topics and PostgreSQL loads the plans and the exchange rates the first time it starts. The `generator` service emits the membership events and the 100,000 initial customers, and starts paused: an internal HTTP API starts, pauses and resets it, changes its rate and launches its scenarios. The topics, the Avro schemas and the tables are described in the [data contracts](src/contracts/README.md). In AWS the containers run on one EC2 instance, created by a Serverless Framework stack (see [Deployment](#deployment)).
+The `topics-init` service creates the Kafka topics and PostgreSQL loads the plans and the exchange rates the first time it starts. The `flink-job` service submits the Flink job, which enriches every event with the previous plan and the price in force, discards the duplicates, corrects the late events and writes the MRR movements, and submits it again if it stops. The `generator` service emits the membership events and the 100,000 initial customers, and starts paused: an internal HTTP API starts, pauses and resets it, changes its rate and launches its scenarios. The topics, the Avro schemas and the tables are described in the [data contracts](src/contracts/README.md). In AWS the containers run on one EC2 instance, created by a Serverless Framework stack (see [Deployment](#deployment)).
 
 ### Repository structure
 
 - **`.docker/`**: the Dockerfile, the Docker Compose file and the scripts that the development container runs on creation.
 - **`.envs/`**: the environment files with the credentials, which Git ignores. Each one has an `.example` file.
 - **`infrastructure/`**: the Docker Compose file of the platform, its Docker images, the deployment and capacity scripts, and the Serverless Framework stacks: the virtual machine in AWS and the cost budget.
-- **`src/`**: the source code. `src/contracts/` has the data contracts, `src/db/` has the PostgreSQL schema and seed, `src/generator/` is the event generator and `src/common/` has the code shared by the components.
+- **`src/`**: the source code. `src/contracts/` has the data contracts, `src/db/` has the PostgreSQL schema and seed, `src/generator/` is the event generator, `src/flink_job/` is the Flink job and `src/common/` has the code shared by the components.
 - **`tests/`**: the unit and integration tests.
 - **`DECISIONES.md`**: the design decisions of the project.
 
@@ -87,7 +87,7 @@ Deployment order:
 1. Deploy the `budgets` stack.
 2. Deploy the `platform` stack.
 3. Run `infrastructure/scripts/deploy.sh`. It packages the files that the platform runs, uploads the package to the bucket and starts the platform on the instance with AWS Systems Manager Run Command, waiting until it ends. Run it again to update the code.
-4. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It starts the event generator at 3,000 events per second for 5 minutes, prints the lag of the smoke job and the use of the machine every 30 seconds, and summarizes the result at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
+4. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It starts the event generator at 3,000 events per second for 5 minutes, prints the lag of the Flink job and the use of the machine every 30 seconds, and summarizes the result at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
 
 ### Remove
 

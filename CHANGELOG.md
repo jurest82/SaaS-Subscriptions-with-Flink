@@ -21,3 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `infrastructure/scripts/deploy.sh`, which packages `HEAD`, uploads it to the bucket and starts the platform on the instance with Systems Manager Run Command
 - `infrastructure/scripts/measure_capacity.sh`, with its helpers `generator_api.sh` and `sample_capacity.sh`, which load the platform with the generator and report the lag and the use of the machine
 - Event generator in `src/generator/`, a service of the platform with an HTTP control API: coherent events, duplicates, late events, the churn spike in Mexico and the upgrade campaign in Colombia, and the 100,000 initial customers
+- Flink job in `src/flink_job/`, submitted by the `flink-job` service of the platform, which brings it back if it stops: it discards duplicates, keeps the previous plan of every customer, orders and corrects late events, applies the price in force at the time of each event and writes `membership_events_enriched` and `mrr_movements` with exactly-once Kafka transactions, with its state in RocksDB
+- Trigger in PostgreSQL that moves `updated_at` when a plan changes
+
+### Removed
+
+- The smoke job of the environment, its Docker Compose services and its tests, replaced by the Flink job

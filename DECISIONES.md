@@ -8,15 +8,17 @@ Se usa el Schema Registry de Confluent, que es el que espera el formato Avro de 
 
 El costo de esta decisión es que todo vive en una sola máquina: si se cae, todo se detiene. Medí la capacidad con el generador real a 3.000 eventos por segundo durante 5 minutos, en una instancia de 4 vCPU y 16 GiB: el retraso se mantuvo acotado (máximo 1,9 segundos de carga), salieron los duplicados (1 %) y los tardíos (3 %) pedidos, la memoria quedó en un 21 % y la CPU en un nivel bajo, salvo dos picos breves de Kafka de hasta 2,3 de los 4 núcleos. Esa medición se hizo con un job de Flink simple, sin estado, así que es una línea base: la repito con el job real y con las cargas más exigentes que pide el reto, 3.000 eventos por segundo y los escenarios al 80 %.
 
+Flink guarda su estado en disco (RocksDB) con un checkpoint por segundo, y escribe con transacciones de Kafka, así que tras una caída retoma desde el último checkpoint sin repetir mensajes. Un servicio supervisor vuelve a enviar el job si se detiene. En pruebas locales, bajo emulación, cada evento salió en 1,3 segundos en el percentil 95, frente al límite de 5; se repite en la máquina de AWS.
+
 Para controlar el gasto, agregué por iniciativa propia, y sin que la IA lo propusiera, un presupuesto mensual de 150 USD, por debajo del crédito de 160 USD, que cuenta el uso antes de créditos y avisa por correo al 50, 80 y 100 % del gasto real y al 100 % del pronóstico. Solo avisa: no apaga la instancia, porque eso tumbaría la plataforma.
 
 ## Duplicados
 
-_Pendiente._
+Flink guarda, por cliente, los eventos de los últimos 2 minutos con su `event_id`, y descarta el que llega repetido. Dos minutos cubren de sobra los 30 segundos máximos entre un original y su copia (el límite es válido porque el generador es nuestro). Guardar todos los `event_id` sin límite haría crecer el estado para siempre.
 
 ## Eventos tardíos
 
-_Pendiente._
+Cada evento se procesa al llegar, sin esperar 30 segundos, porque el dashboard debe verlo en menos de 5. Se inserta en el orden del cliente según su `event_time`, y como el tipo de movimiento sigue al tipo de evento, solo cambia el evento siguiente. Se emite el movimiento del tardío y una corrección del siguiente, con su mismo tipo de movimiento y el delta que lo arregla. Así los acumulados por tipo (el Quick Ratio) y la suma total siguen exactos, que es lo que muestra la Verificación. El mismo mecanismo cubre un evento que llega antes que la compra o el registro inicial de su cliente. El costo es que el dashboard debe aceptar mensajes de corrección.
 
 ## Plan anterior del cliente
 
@@ -24,7 +26,7 @@ El evento no trae el plan anterior, así que Flink lo guarda en su estado, por c
 
 ## Cambio de precio
 
-_Pendiente._
+Cada segundo, un hilo lee `plans` y `fx_rates` y guarda las versiones recientes de cada precio con su `updated_at`. Cada evento usa la versión vigente en su `event_time`, así que un evento tardío conserva el precio viejo aunque llegue después del cambio. El MRR anterior es lo que el cliente pagaba. Límites: un evento del segundo siguiente al cambio puede salir con el precio viejo, y el conector JDBC de Flink no existe para la versión 2.3, por eso se usa el hilo.
 
 ## Propuestas de la IA que rechacé
 
@@ -40,6 +42,7 @@ En producción, Kafka pasaría a Amazon MSK y el job de Flink a Amazon Managed S
 
 - **Moneda de República Dominicana:** el enunciado indica USD, pero el resto de los países usa su moneda local y la tabla `fx_rates` guarda una tasa a USD por moneda. Los precios de República Dominicana se manejan en pesos dominicanos (DOP), para que la tasa de cambio tenga sentido.
 - **Eventos tardíos frente a coherencia:** el enunciado pide eventos coherentes y que el 3 % llegue tarde. Un evento tardío no puede romper la coherencia de un cliente, así que Flink corrige los movimientos cuando llega.
+- **Evento tardío frente a cambio de precio:** el enunciado no dice qué precio lleva un evento que ocurrió antes de un cambio pero llega después. Se usa el precio vigente en su `event_time`, no el del momento en que Flink lo procesa, porque así "los anteriores conservan el viejo" se cumple también con los eventos desordenados.
 - **MRR anterior del cliente:** es lo que el cliente venía pagando, no el precio actual del plan anterior.
 - **Campos adicionales en los mensajes de salida:** `event_id`, `is_correction` y `processed_at` se agregan a `membership_events_enriched` y `mrr_movements`. El primero liga cada movimiento con su evento, el segundo marca los ajustes de eventos tardíos y el tercero permite medir la latencia de extremo a extremo.
 - **Reactivación:** el enunciado no dice si un cliente que canceló puede volver a comprar. Por simplicidad, no hay reactivaciones: toda compra es un cliente nuevo y siempre produce un movimiento `new`.
