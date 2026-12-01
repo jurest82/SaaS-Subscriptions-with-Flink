@@ -6,7 +6,7 @@ Todos los componentes corren como contenedores en una sola máquina virtual de A
 
 Se usa el Schema Registry de Confluent, que es el que espera el formato Avro de Flink; su licencia (Confluent Community License) es gratuita pero no es open source, y no se usa Confluent Cloud. La máquina es x86_64 porque PyFlink solo publica paquetes de Linux para esa arquitectura.
 
-El costo de esta decisión es que todo vive en una sola máquina: si se cae, todo se detiene. Con una carga de 3.000 eventos por segundo durante 5 minutos, en una instancia de 4 vCPU y 16 GiB, el retraso se mantuvo acotado (máximo 1,9 segundos de carga) y la CPU y la memoria quedaron por debajo del 20 %. La medición se repite con el job real de Flink.
+El costo de esta decisión es que todo vive en una sola máquina: si se cae, todo se detiene. Medí la capacidad con el generador real a 3.000 eventos por segundo durante 5 minutos, en una instancia de 4 vCPU y 16 GiB: el retraso se mantuvo acotado (máximo 1,9 segundos de carga), salieron los duplicados (1 %) y los tardíos (3 %) pedidos, la memoria quedó en un 21 % y la CPU en un nivel bajo, salvo dos picos breves de Kafka de hasta 2,3 de los 4 núcleos. Esa medición se hizo con un job de Flink simple, sin estado, así que es una línea base: la repito con el job real y con las cargas más exigentes que pide el reto, 3.000 eventos por segundo y los escenarios al 80 %.
 
 Para controlar el gasto, agregué por iniciativa propia, y sin que la IA lo propusiera, un presupuesto mensual de 150 USD, por debajo del crédito de 160 USD, que cuenta el uso antes de créditos y avisa por correo al 50, 80 y 100 % del gasto real y al 100 % del pronóstico. Solo avisa: no apaga la instancia, porque eso tumbaría la plataforma.
 
