@@ -87,6 +87,40 @@ services:
     command: ['python', '-m', 'common.kafka_topics']
     restart: 'no'
 
+  generator:
+    build:
+      context: ../python
+    container_name: SaasGenerator
+    logging: *default-logging
+    hostname: generator
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      topics-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      GENERATOR_PORT: 8090
+      PYTHONPATH: /app/src
+    volumes:
+      - ../../src:/app/src:ro
+    command: ['python', '-m', 'generator.main']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          'import urllib.request; urllib.request.urlopen("http://localhost:8090/status", timeout=3)',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
   postgres:
     image: postgres:19.0-bookworm
     container_name: SaasPostgres

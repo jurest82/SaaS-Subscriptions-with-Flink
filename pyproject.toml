@@ -14,10 +14,12 @@ addopts = "-v"
 
 [tool.pylint]
 max-line-length = 80
+max-attributes = 16
 ignored-modules = ["pyflink"]
 ignore-paths = ["^node_modules/.*$", "^\\.serverless/.*$"]
 disable = [
     "C0111",  # missing-docstring
+    "R0903",  # too-few-public-methods
     "W0703"   # broad-except
 ]
 enable = [
