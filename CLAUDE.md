@@ -23,11 +23,15 @@ Ambiguities resolved so far:
 - **Currency of the Dominican Republic:** the requirements give USD, which makes no sense next to an exchange rate to USD. The prices of the Dominican Republic are in its local currency, the Dominican peso (DOP).
 - **Out-of-order events against coherence:** the requirements ask for coherent events and for 3 % of them to arrive late. A late event must not break the coherence of a customer, so Flink corrects the movements when it arrives (see the out-of-order bullet below).
 - **MRR of the customer before an event:** it is what the customer was paying, not the current price of the old plan.
+- **Reactivation:** there is none. A purchase is always a new customer, with a new id, so it is always a `new` movement, and a customer that cancelled never comes back. This is chosen for simplicity, not because the business forbids it.
+- **Plans at the extremes:** the plans are ordered by price (Emprendedor, Pyme, Pro, Plus). An upgrade goes one step up and a downgrade one step down. Nobody upgrades from Plus or downgrades from Emprendedor, because the generator only draws customers that can make the change. The single step is chosen for simplicity: in a real subscription a customer can jump several plans.
+
+Text still to be written in `DECISIONES.md` once the piece is implemented: how the initial customers reach Flink (the generator publishes them to `customers_initial`, and the first rejected proposal explains why Flink does not build the list itself), and the entry of the ambiguity of the scenarios at high rates with its calculation.
+
+- **Scenarios at high rates:** with coherent events (nobody cancels twice), the 80 % of churn in Mexico, or of upgrades in Colombia, for 60 seconds cannot be met literally above about 2,100 events per second (the upgrades in Colombia almost do not run out, because a customer can climb up to three steps), because the customers that can cancel or upgrade run out. These figures are calculated, not measured. The 80 % is a ceiling: when no eligible customer is left in the country, the generator completes it with the rest of the mix. The country of a purchase is drawn by the weights of the countries, not by the customers left, so the country recovers after the scenario. Reducing the volume of the country to last the 60 seconds was considered and the user chose the first approach. The evaluator is told in three ways: an entry in `DECISIONES.md` with the calculation, a visible indicator in the interface (the active customers of the country next to the scenario button, and a message when the scenario is limited) and the live session. The warning in the interface is not optional: the dashboard element must build it.
 
 Ambiguities still open, to be raised with the user when their element is planned:
 
-- **Reactivation:** whether a customer that cancelled can buy again, and whether that purchase is a `new` movement.
-- **Plans at the extremes:** what happens to an upgrade from the highest plan or a downgrade from the lowest, and how the plans are ordered.
 - **Late event and price change:** which price applies to an event that happened before a price change but arrives after it.
 - **Dashboard and Verification:** the dashboard is never fed from stored data, while Verification stores every movement. Verification is a separate consumer of `mrr_movements` that the dashboard does not read.
 
@@ -42,6 +46,7 @@ Ambiguities still open, to be raised with the user when their element is planned
 - **Cost budget:** the `budgets` stack, independent from `platform` because the budget belongs to the whole account and must survive a removal of the platform, has a monthly budget of 150 USD (`custom.budget.limit`), under the credit of 160 USD, with `IncludeCredit: false`. With the default (`true`) the credits make the net cost zero, so the budget would never fire; with `false` it counts the gross usage, which is what consumes the credit. It sends an email to `ALERTS_EMAIL` (in `.envs/aws.env`) at 50, 80 and 100 % of the actual cost and at 100 % of the forecast. The forecast alerts need about 5 weeks of usage history, so the actual ones are the reliable ones. There is no automatic stop of the instance: the user chose only alerts, because a stop would take the platform down. The cost data of AWS Budgets refreshes a few times a day, so it is not an exact limit. The budget was the initiative of the user, not of the agent, and it is deployed and verified: it already reports the gross spend of the account. The environment variables are read when the development container is created, so a new one in `aws.env` needs a rebuild or an `export` for the deployment command.
 - **Container notes:** the `cp-schema-registry` image has no `curl`, so its health check uses `bash` and `/dev/tcp`. Kafka does not create topics on its own, `topics-init` does. The PostgreSQL 19 image keeps its data under `/var/lib/postgresql`, which is where the volume is mounted. Flink writes its state copies to the `flink-checkpoints` volume.
 - **Smoke job:** the services `smoke-topic` and `smoke-job` of the platform, `tests/platform/flink_smoke_job.py`, `tests/platform/submit_smoke_job.sh` and `tests/platform/test_stack_smoke.py` are scaffolding of the environment element. The platform submits the job when it starts, and only if it is not already running. They are removed when the real Flink job and its tests exist. The tests of `tests/platform` and `tests/db` wait up to 3 minutes for the platform to be ready, because the development container opens before Kafka and Flink finish starting, and the smoke test sends a warm-up batch before it measures the latency, because the first events after a start are slow.
+- **Generator:** a separate service of the platform Docker Compose, with its own container, controlled by the backend through an internal HTTP API. It starts paused, so the platform does not emit events when the virtual machine is switched on. It keeps in memory the plan of every customer, so it only emits possible events (nobody cancels twice). The 100,000 initial customers come from a fixed seed: 45,000 in Mexico, 35,000 in Colombia and 20,000 in the Dominican Republic, 25 % in each plan and 70 % `pyme` and 30 % `contador`, and the events follow those proportions. A purchase is a new customer (its country is drawn by the same weights), upgrades and downgrades move one step, and 1 % of the events are repeated and 3 % are delayed up to 30 seconds with their original `event_time`. The scenarios are limited by the customers that exist (see the ambiguity of the scenarios).
 - **Messages:** Avro, with the schemas in the Schema Registry. The key of every message is `customer_id`, so the events of a customer go to the same partition in order. The topics are `membership_events`, `membership_events_enriched`, `mrr_movements`, `metrics` (the real-time metrics that feed the dashboard) and `customers_initial` (the initial customers).
 - **Movement windows:** the 10-second windows of the movements use the event time, not the arrival time, so a movement is counted where it happened. A late event corrects the window it belongs to. How the current window shows partial results within 5 seconds, and how the dashboard receives the corrections, is decided in the Flink element.
 - **Out-of-order events of a customer:** Flink processes every event on arrival, keeps a short history of the recent events of each customer, and when a late event arrives it puts it in order and corrects the movements already emitted. A correction is a message with the same movement type as the movement it fixes and the delta that fixes it, so the sums by type (the Quick Ratio, for example) stay right. A field tells the corrections apart when the messages are counted. The exact design is decided in the plan of the Flink element.
@@ -53,17 +58,44 @@ Ambiguities still open, to be raised with the user when their element is planned
 - **Reset:** "Reiniciar" stops the generator, stops the Flink job, deletes its saved state, clears the topics and the stored movements, publishes the initial customers again and starts the job from scratch, so the initial state is exact by construction. The dashboard pauses for a few seconds while the job starts, and that time is measured.
 - **Infrastructure:** deployed with the Serverless Framework, which creates the virtual machine in the default VPC of the account and can also deploy Lambda functions if the design needs them. The region is `us-east-1` and the stage is `dev`.
 
+## How the pieces connect
+
+The architecture diagram is drawn from this section, so every line says whether the connection exists. Update it in the same change that builds or decides a piece.
+
+Built and verified:
+
+- `topics-init` creates the topics of `topics.yml` in Kafka, then exits.
+- The Schema Registry stores its schemas in Kafka and serves the Avro schemas to producers and to Flink.
+- PostgreSQL loads `schema.sql` and `seed.sql` the first time it starts.
+- Flink (a JobManager and a TaskManager, with its state copies in a volume) reads `membership_events` through the Schema Registry and writes with Kafka transactions. Today the only job is the smoke job, which `smoke-job` submits to the JobManager and which writes `smoke_out`.
+- The development container reaches Kafka, the Schema Registry, Flink and PostgreSQL by service name, and runs the tests against them.
+- The user runs `deploy.sh` and `measure_capacity.sh` from the development container: they upload the code to S3 and start or sample the platform on the instance with SSM Run Command.
+
+Decided, not built:
+
+- The generator is a separate container of the same Docker Compose, on the same virtual machine. It writes `membership_events` (Avro, keyed by `customer_id`) and `customers_initial`. It starts paused, and the backend controls it through an internal HTTP API (start, pause, rate, scenario, reset). The same API reports the active customers per country and whether a scenario is limited, which the backend shows in the interface.
+- The Flink job reads `membership_events` and `customers_initial`, reloads `plans` and `fx_rates` from PostgreSQL every second, and writes `membership_events_enriched`, `mrr_movements` and `metrics` with Kafka transactions.
+- The backend controls the generator (HTTP), the Flink job (submit and cancel), PostgreSQL (price change and seed on reset) and the Kafka topics (clear on reset), and bridges the output topics to the browser.
+- Verification is a separate consumer of `mrr_movements` that stores every message.
+
+Not decided yet:
+
+- How the backend submits a PyFlink job (the Flink CLI needs a client with PyFlink, which is x86_64).
+- How the browser receives the live data from the backend (WebSocket or server-sent events).
+- Where Verification stores the movements.
+- The authentication of the interface.
+
 ## Work plan
 
 The solution is built in 10 elements, in this order. Each one is discussed with the user, planned in plan mode, approved, implemented and verified. The elements that carry the most risk (the environment and the Flink job) were discussed first, and the rest are discussed when their turn comes.
 
 1. **Data contracts:** the topics, the Avro schemas and the PostgreSQL tables (`plans` and `fx_rates`). Built and verified.
 2. **Execution environment:** the Docker Compose platform, its smoke test and the Serverless Framework project of the virtual machine. The local stack is built and verified, and the tests pass. The virtual machine is written and validated (`serverless package`, `cfn-lint`), it is deployed and measured (see the early check).
-3. **Event generator:** the emitter with an adjustable rate, the event mix, the duplicates, the delays and the initial customers. Not discussed yet.
+3. **Event generator:** the emitter with an adjustable rate, the event mix, the duplicates, the delays and the initial customers. Discussed and decided. The plan is pending.
 4. **Flink job:** deduplication, previous plan, price change, enrichment, movements and recovery. Discussed and decided. The plan is pending.
 5. **Flink metrics:** the 7 metrics and the `metrics` topic. Not discussed yet.
 6. **Control backend:** the buttons, the scenarios, the price change form, the Flink failure and the bridge from the topics to the browser. Not discussed yet.
-7. **Dashboard:** the four sections, protected with user and password. Not discussed yet.
+7. **Dashboard:** the four sections, protected with user and password. It must warn the evaluator when a scenario is limited by the customers that exist (the active customers of the country next to the scenario button). Not discussed yet.
 8. **Verification:** the store of `mrr_movements` and the difference, which must be 0.00. Not discussed yet.
 9. **Deployment and access:** the public URL, the authentication, the restart of the containers and a backup image of the machine. Not discussed yet.
 10. **`DECISIONES.md`:** the final document, written with the user.
