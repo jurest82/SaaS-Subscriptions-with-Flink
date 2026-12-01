@@ -20,7 +20,7 @@ _Pendiente._
 
 ## Plan anterior del cliente
 
-_Pendiente._
+El evento no trae el plan anterior, así que Flink lo guarda en su estado, por cliente, y lo actualiza con cada evento. Para conocer el plan de los 100.000 clientes iniciales, el generador, que es el único componente que arma la lista, a partir de una semilla fija y con conteos exactos por país, plan y segmento, los publica en el tópico `customers_initial`, y Flink los consume para llenar su estado. Así existe una sola fuente de la verdad y no hay dos copias que puedan desalinearse, que es la razón de la primera propuesta que rechacé.
 
 ## Cambio de precio
 
@@ -44,4 +44,5 @@ En producción, Kafka pasaría a Amazon MSK y el job de Flink a Amazon Managed S
 - **Campos adicionales en los mensajes de salida:** `event_id`, `is_correction` y `processed_at` se agregan a `membership_events_enriched` y `mrr_movements`. El primero liga cada movimiento con su evento, el segundo marca los ajustes de eventos tardíos y el tercero permite medir la latencia de extremo a extremo.
 - **Reactivación:** el enunciado no dice si un cliente que canceló puede volver a comprar. Por simplicidad, no hay reactivaciones: toda compra es un cliente nuevo y siempre produce un movimiento `new`.
 - **Cambios de plan:** el enunciado no dice a qué plan puede pasar un cliente ni qué ocurre en los extremos. Por simplicidad, los planes se ordenan por precio (Emprendedor, Pyme, Pro y Plus) y un cambio mueve un solo escalón: nadie sube desde Plus ni baja desde Emprendedor. En una suscripción real un cliente puede saltar varios planes.
+- **Escenarios al 80 %:** el enunciado pide que durante 60 segundos el 80 % de los eventos de México sean churn, pero también que nadie cancele dos veces. A más de unos 2.100 eventos por segundo, los clientes de México se agotan antes de los 60 segundos: a 3.000 por segundo, en la simulación del generador, se agotan hacia el segundo 45. Decidí que el 80 % es un tope: cuando no quedan clientes elegibles en el país, el generador completa con el resto de la mezcla, sobre todo compras, que crean clientes nuevos, y el país se recupera después del escenario. Para que quien evalúe lo sepa sin ayuda, la interfaz muestra junto al botón los clientes activos del país y avisa cuando el escenario está limitado. La campaña de upgrades en Colombia no se limita, porque cada cliente puede subir hasta tres escalones.
 - **Reiniciar y los precios:** el enunciado pide que todo vuelva al estado inicial exacto, así que Reiniciar también restaura los precios y las tasas de `plans` y `fx_rates`, no solo los clientes.

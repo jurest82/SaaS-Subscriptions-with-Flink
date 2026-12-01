@@ -17,3 +17,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unit and integration tests in `tests/`
 - Platform in `infrastructure/compose/`: Apache Kafka, Confluent Schema Registry, Apache Flink with PyFlink and PostgreSQL as containers
 - Serverless Framework project in `infrastructure/` that creates the EC2 instance of the platform
+- Event generator in `src/generator/`, a service of the platform with an HTTP control API: coherent events, duplicates, late events, the churn spike in Mexico and the upgrade campaign in Colombia, and the 100,000 initial customers
