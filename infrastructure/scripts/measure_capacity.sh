@@ -5,8 +5,9 @@ STACK=${DEPLOY_APP}-platform
 RATE=${LOAD_RATE:-3000}
 DURATION=${LOAD_DURATION:-300}
 INTERVAL=${SAMPLE_INTERVAL:-30}
-REMOTE_DIR=/opt/platform
-SAMPLE="bash $REMOTE_DIR/infrastructure/scripts/sample_capacity.sh"
+SCRIPTS=/opt/platform/infrastructure/scripts
+SAMPLE="bash $SCRIPTS/sample_capacity.sh"
+GENERATOR="bash $SCRIPTS/generator_api.sh"
 
 INSTANCE_ID=$(aws ssm get-parameter --name "/$STACK/InstanceId" --query Parameter.Value --output text)
 
@@ -37,19 +38,32 @@ field() {
     echo "$1" | head -n 1 | sed -n "s/.*$2=\([0-9]*\).*/\1/p"
 }
 
+counter() {
+    echo "$1" | jq ".counters.$2"
+}
+
+pause_generator() {
+    remote "$GENERATOR pause" > /dev/null 2>&1 || true
+}
+trap pause_generator EXIT
+
 echo "Checking the platform on $INSTANCE_ID."
 OUTPUT=$(remote "$SAMPLE")
 if [ "$(field "$OUTPUT" jobs_running)" -lt 1 ]; then
     echo "ERROR: the smoke job is not running on the instance." >&2
     exit 1
 fi
+remote "$GENERATOR status" > /dev/null
 
-echo "Starting the load: $RATE events per second for $DURATION seconds."
-remote "cd $REMOTE_DIR && (docker rm -f SaasLoadProducer || true) && LOAD_RATE=$RATE LOAD_DURATION=$DURATION docker compose -f infrastructure/compose/docker-compose.yml --profile load up -d load-producer > /tmp/load-compose.log 2>&1 || { tail -n 40 /tmp/load-compose.log >&2; exit 1; }" > /dev/null
+echo "Starting the generator: $RATE events per second for $DURATION seconds."
+remote "$GENERATOR pause" > /dev/null
+remote "$GENERATOR rate $RATE" > /dev/null
+BEFORE=$(remote "$GENERATOR start")
 
 START=$(date +%s)
 MAX_LAG=0
-while true; do
+LAG=0
+while [ $(($(date +%s) - START)) -lt "$DURATION" ]; do
     sleep "$INTERVAL"
     OUTPUT=$(remote "$SAMPLE")
     LAG=$(field "$OUTPUT" lag)
@@ -58,16 +72,17 @@ while true; do
     if [ "$LAG" -gt "$MAX_LAG" ]; then
         MAX_LAG=$LAG
     fi
-    if [ "$(field "$OUTPUT" producer_running)" -eq 0 ]; then
-        break
-    fi
 done
 
-sleep 15
-AFTER=$(field "$(remote "$SAMPLE")" lag)
+AFTER=$(remote "$GENERATOR pause")
+ELAPSED=$(($(date +%s) - START))
 
+sleep 15
+AFTER_LAG=$(field "$(remote "$SAMPLE")" lag)
+
+EMITTED=$(($(counter "$AFTER" emitted) - $(counter "$BEFORE" emitted)))
 echo "=== Result"
-remote "docker logs SaasLoadProducer 2>&1 | tail -n 1"
+echo "Generated $EMITTED events in ${ELAPSED}s: $((EMITTED / ELAPSED))/s, with $(($(counter "$AFTER" duplicates) - $(counter "$BEFORE" duplicates))) duplicates and $(($(counter "$AFTER" late) - $(counter "$BEFORE" late))) late events"
 echo "Maximum lag: $MAX_LAG events ($(awk -v lag="$MAX_LAG" -v rate="$RATE" 'BEGIN {printf "%.1f", lag / rate}') seconds of load)"
 echo "Lag at the end of the load: $LAG events"
-echo "Lag 15 seconds after the load: $AFTER events"
+echo "Lag 15 seconds after the load: $AFTER_LAG events"

@@ -221,26 +221,6 @@ services:
     command: ['sh', '/opt/smoke/submit_smoke_job.sh']
     restart: 'no'
 
-  load-producer:
-    profiles: [load]
-    build:
-      context: ../python
-    container_name: SaasLoadProducer
-    logging: *default-logging
-    depends_on:
-      schema-registry:
-        condition: service_healthy
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-      SCHEMA_REGISTRY_URL: http://schema-registry:8081
-      LOAD_RATE: ${LOAD_RATE:-3000}
-      LOAD_DURATION: ${LOAD_DURATION:-300}
-    volumes:
-      - ../scripts:/app/scripts:ro
-      - ../../src/contracts:/app/contracts:ro
-    command: ['python', '/app/scripts/load_producer.py']
-    restart: 'no'
-
 volumes:
   kafka-data:
   postgres-data:

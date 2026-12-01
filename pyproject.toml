@@ -9,7 +9,7 @@ split_complex_comprehension = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "tests/platform", "infrastructure/scripts"]
+pythonpath = ["src", "tests/platform"]
 addopts = "-v"
 
 [tool.pylint]
