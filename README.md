@@ -34,8 +34,8 @@ The `topics-init` service creates the Kafka topics and PostgreSQL loads the plan
 
 - **`.docker/`**: the Dockerfile, the Docker Compose file and the scripts that the development container runs on creation.
 - **`.envs/`**: the environment files with the credentials, which Git ignores. Each one has an `.example` file.
-- **`infrastructure/`**: the Docker Compose file of the platform, its Docker images and the Serverless Framework stack that creates the virtual machine in AWS.
-- **`src/`**: the source code. `src/contracts/` has the data contracts and `src/db/` has the PostgreSQL schema and seed.
+- **`infrastructure/`**: the Docker Compose file of the platform, its Docker images, the deployment and capacity scripts, and the Serverless Framework stacks: the virtual machine in AWS and the cost budget.
+- **`src/`**: the source code. `src/contracts/` has the data contracts, `src/db/` has the PostgreSQL schema and seed, `src/generator/` is the event generator and `src/common/` has the code shared by the components.
 - **`tests/`**: the unit and integration tests.
 - **`DECISIONES.md`**: the design decisions of the project.
 
