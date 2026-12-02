@@ -45,7 +45,9 @@ test('the latency is good within the 5 seconds of the requirements and critical 
   assert.equal(View.latencyStatus(null).value, '—')
 })
 
-test('the freshness warns when the data is old', () => {
+test('the freshness says live while it flows and counts when it stops', () => {
+  assert.equal(View.freshness(0.5).label, 'En vivo')
+  assert.equal(View.freshness(9).label, 'Sin actualizar hace 9 s')
   assert.equal(View.freshness(0.5).tone, 'good')
   assert.equal(View.freshness(4).tone, 'warning')
   assert.equal(View.freshness(9).tone, 'critical')
@@ -126,9 +128,14 @@ test('the verification waits, matches or does not match', () => {
   assert.equal(View.verification(null).tone, 'neutral')
   const running = View.verification({ paused: false, generator_paused: false })
   assert.equal(running.ready, false)
-  assert.match(running.label, /Pausa el sistema/)
-  const behind = View.verification({ paused: false, generator_paused: true })
-  assert.match(behind.label, /se ponga al día/)
+  assert.match(running.label, /Pausa el generador/)
+  const behind = View.verification({
+    paused: false,
+    generator_paused: true,
+    stored_rows: 7,
+    emitted_rows: 1000,
+  })
+  assert.match(behind.label, /7 de 1\.000 mensajes guardados/)
   const ok = View.verification({ paused: true, difference: '0.00' })
   assert.deepEqual([ok.ready, ok.tone, ok.label], [true, 'good', 'Coinciden'])
   const bad = View.verification({ paused: true, difference: '0.50' })

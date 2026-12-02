@@ -162,11 +162,11 @@
       return { tone: 'neutral', label: 'Sin datos' }
     }
     if (age < 3) {
-      return { tone: 'good', label: `Actualizado hace ${decimal(age, 1)} s` }
+      return { tone: 'good', label: 'En vivo' }
     }
     return {
       tone: age < 6 ? 'warning' : 'critical',
-      label: `Actualizado hace ${decimal(age, 0)} s`,
+      label: `Sin actualizar hace ${decimal(age, 0)} s`,
     }
   }
 
@@ -236,8 +236,10 @@
         ready: false,
         tone: 'warning',
         label: data.generator_paused
-          ? 'Esperando a que el verificador se ponga al día'
-          : 'Pausa el sistema para verificar',
+          ? `Esperando al verificador: ${count(data.stored_rows)} de ${count(
+              data.emitted_rows
+            )} mensajes guardados`
+          : 'Pausa el generador para comparar',
       }
     }
     const zero = Number(data.difference) === 0

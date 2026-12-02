@@ -654,8 +654,17 @@
       return
     }
     text('v-dashboard', View.money(data.dashboard_mrr, 2))
-    text('v-stored', View.money(data.stored_mrr, 2))
-    text('v-stored-note', `${View.count(data.stored_rows)} mensajes guardados`)
+    text('v-stored', view.ready ? View.money(data.stored_mrr, 2) : '—')
+    text(
+      'v-stored-note',
+      view.ready
+        ? `MRR inicial + suma de ${View.count(data.stored_rows)} mensajes guardados`
+        : data.generator_paused
+          ? `${View.count(data.stored_rows)} de ${View.count(
+              data.emitted_rows
+            )} mensajes de Flink guardados`
+          : `${View.count(data.stored_rows)} mensajes guardados`
+    )
     text(
       'v-difference',
       view.ready ? View.signed(Number(data.difference), 2) : '—'
