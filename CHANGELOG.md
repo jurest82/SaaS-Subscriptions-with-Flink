@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Web interface in `src/backend/static/`, a single page with Control, Pipeline, Metrics and Verification: a chart for each of the seven metrics, the variation of the MRR by country and plan, the rates and the state of the pipeline, a progress screen for "Reiniciar" and warnings when Flink recovers or a scenario runs out of customers
 - Verifier in `src/verifier/`, a service of the platform that stores every message of `mrr_movements` in PostgreSQL and lets Verification compare the MRR of the dashboard with the sum of what was stored
+- A watchdog in the TaskManager container that restarts it when the JobManager has had no TaskManager for a minute, because a stuck JVM is not restarted by Docker
+- Quick tests by default and the slow ones, which restart the job or the platform, behind `--runslow`
 - `GET /api/verification` in the backend and a phase of "Reiniciar" that empties the stored movements
 
 ### Removed

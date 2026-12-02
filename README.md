@@ -63,6 +63,12 @@ The unit and integration tests run with `pytest` inside the development containe
 python -m pytest
 ```
 
+That runs the quick tests, in about a minute and a half. The slow ones, which stop the Flink job or restart the whole platform, take about ten minutes more and run with `--runslow`:
+
+```bash
+python -m pytest --runslow
+```
+
 The tests of the logic of the web interface run with Node:
 
 ```bash
