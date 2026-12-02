@@ -3,38 +3,323 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Plataforma de membresías</title>
-    <style>
-      body {
-        margin: 16px;
-        font-family: system-ui, sans-serif;
-        background: #f4f6f8;
-        color: #1d2733;
-      }
-      @media (prefers-color-scheme: dark) {
-        body {
-          background: #0f1720;
-          color: #e6edf3;
-        }
-      }
-      pre {
-        white-space: pre-wrap;
-      }
-    </style>
+    <title>Suscripciones SaaS</title>
+    <link rel="stylesheet" href="/static/app.css" />
   </head>
   <body>
-    <h1>Plataforma de membresías</h1>
-    <p>El panel completo llega con la siguiente etapa. Estado en vivo:</p>
-    <pre id="state">Esperando datos…</pre>
-    <script>
-      const source = new EventSource('/api/stream')
-      source.addEventListener('state', (event) => {
-        document.getElementById('state').textContent = JSON.stringify(
-          JSON.parse(event.data),
-          null,
-          2
-        )
-      })
-    </script>
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <h1>Suscripciones SaaS</h1>
+        <span class="brand-sub">Panel en vivo</span>
+      </div>
+      <div class="topbar-status">
+        <span class="chip" id="chip-fresh" data-tone="neutral">
+          <span class="dot"></span><span class="chip-text">Sin datos</span>
+        </span>
+        <button class="link-button" id="logout" type="button">Salir</button>
+      </div>
+    </header>
+
+    <div class="banner" id="banner" role="alert" hidden></div>
+
+    <div class="layout">
+      <aside class="control" id="control" aria-labelledby="h-control">
+        <h2 id="h-control" class="section-title">Control</h2>
+
+        <div class="group">
+          <div class="state-line">
+            <span class="chip" id="chip-generator" data-tone="neutral">
+              <span class="dot"></span
+              ><span class="chip-text">Generador: sin datos</span>
+            </span>
+          </div>
+          <div class="button-row">
+            <button class="button primary" id="start" type="button">
+              Iniciar
+            </button>
+            <button class="button" id="pause" type="button">Pausar</button>
+          </div>
+          <button class="button wide" id="reset" type="button">
+            Reiniciar
+          </button>
+        </div>
+
+        <div class="group">
+          <label class="label inline" for="rate">
+            Velocidad: <output id="rate-value">1.000</output> eventos/s
+          </label>
+          <input
+            id="rate"
+            type="range"
+            min="100"
+            max="3000"
+            step="100"
+            value="1000"
+          />
+          <div class="presets" id="presets">
+            <button type="button" data-rate="100">100</button>
+            <button type="button" data-rate="500">500</button>
+            <button type="button" data-rate="1000">1.000</button>
+            <button type="button" data-rate="2000">2.000</button>
+            <button type="button" data-rate="3000">3.000</button>
+          </div>
+        </div>
+
+        <div class="group">
+          <h3 class="group-title">Escenarios de 60 segundos</h3>
+          <button
+            class="button wide scenario"
+            id="scenario-churn"
+            data-scenario="churn-spike-mexico"
+            type="button"
+          >
+            Pico de churn en México
+          </button>
+          <p class="hint" id="hint-churn"></p>
+          <button
+            class="button wide scenario"
+            id="scenario-upgrade"
+            data-scenario="upgrade-campaign-colombia"
+            type="button"
+          >
+            Campaña de upgrades en Colombia
+          </button>
+          <p class="hint" id="hint-upgrade"></p>
+        </div>
+
+        <form class="group" id="price-form" autocomplete="off">
+          <h3 class="group-title">Cambiar el precio de un plan</h3>
+          <label class="label" for="price-plan">Plan</label>
+          <select id="price-plan"></select>
+          <label class="label" for="price-country">País</label>
+          <select id="price-country"></select>
+          <label class="label" for="price-value">
+            Nuevo precio mensual <span id="price-currency"></span>
+          </label>
+          <input
+            id="price-value"
+            type="number"
+            min="0"
+            step="0.01"
+            inputmode="decimal"
+            required
+          />
+          <p class="hint" id="price-current"></p>
+          <button class="button wide" type="submit">Cambiar precio</button>
+          <p class="hint" id="price-message" role="status"></p>
+        </form>
+
+        <div class="group">
+          <h3 class="group-title">Recuperación</h3>
+          <button class="button wide danger" id="crash" type="button">
+            Simular caída de Flink
+          </button>
+          <p class="hint">
+            Detiene el job. Se recupera solo desde el último checkpoint.
+          </p>
+        </div>
+
+        <p class="error" id="control-error" role="alert" hidden></p>
+      </aside>
+
+      <main class="content">
+        <section id="pipeline" aria-labelledby="h-pipeline">
+          <h2 id="h-pipeline" class="section-title">Pipeline</h2>
+          <div class="kpis streams">
+            <article class="kpi">
+              <h3>Eventos de entrada</h3>
+              <p class="topic">membership_events</p>
+              <p class="kpi-value" id="rate-events">—</p>
+              <div class="spark"><canvas id="spark-events"></canvas></div>
+            </article>
+            <article class="kpi">
+              <h3>Eventos enriquecidos</h3>
+              <p class="topic">membership_events_enriched</p>
+              <p class="kpi-value" id="rate-enriched">—</p>
+              <div class="spark"><canvas id="spark-enriched"></canvas></div>
+            </article>
+            <article class="kpi">
+              <h3>Movimientos de MRR</h3>
+              <p class="topic">mrr_movements</p>
+              <p class="kpi-value" id="rate-movements">—</p>
+              <div class="spark"><canvas id="spark-movements"></canvas></div>
+            </article>
+          </div>
+          <div class="kpis health">
+            <article class="kpi" id="kpi-job">
+              <h3>Estado del job de Flink</h3>
+              <p class="kpi-value" id="job-state">—</p>
+              <p class="kpi-note" id="job-note"></p>
+              <p class="kpi-help">
+                Si cae, se recupera solo desde el último checkpoint.
+              </p>
+            </article>
+            <article class="kpi" id="kpi-lag">
+              <h3>Retraso de Flink</h3>
+              <p class="kpi-value" id="lag-value">—</p>
+              <p class="kpi-note" id="lag-note"></p>
+              <p class="kpi-help">
+                Eventos que esperan en Kafka a que Flink los procese. No debe
+                crecer.
+              </p>
+            </article>
+            <article class="kpi" id="kpi-latency">
+              <h3>Latencia de extremo a extremo</h3>
+              <p class="kpi-value" id="latency-value">—</p>
+              <p class="kpi-note" id="latency-note"></p>
+              <p class="kpi-help">
+                Desde que ocurre el evento hasta que su efecto llega al panel.
+              </p>
+            </article>
+            <article class="kpi">
+              <h3>Eventos recibidos</h3>
+              <p class="kpi-value" id="received">—</p>
+              <p class="kpi-note" id="received-note"></p>
+            </article>
+            <article class="kpi">
+              <h3>Duplicados descartados</h3>
+              <p class="kpi-value" id="duplicates">—</p>
+              <p class="kpi-note" id="duplicates-note"></p>
+            </article>
+          </div>
+        </section>
+
+        <section id="metrics" aria-labelledby="h-metrics">
+          <h2 id="h-metrics" class="section-title">Métricas</h2>
+          <div class="kpis main" id="kpis">
+            <article class="kpi">
+              <h3>MRR total</h3>
+              <p class="kpi-value" id="kpi-mrr">—</p>
+              <p class="kpi-note" id="kpi-mrr-note"></p>
+              <div class="spark small"><canvas id="spark-mrr"></canvas></div>
+            </article>
+            <article class="kpi">
+              <h3>Clientes activos</h3>
+              <p class="kpi-value" id="kpi-active">—</p>
+              <p class="kpi-note" id="kpi-active-note"></p>
+              <div class="spark small"><canvas id="spark-active"></canvas></div>
+            </article>
+            <article class="kpi">
+              <h3>ARPA</h3>
+              <p class="kpi-value" id="kpi-arpa">—</p>
+              <p class="kpi-note" id="kpi-arpa-note">MRR ÷ clientes activos</p>
+              <div class="spark small"><canvas id="spark-arpa"></canvas></div>
+            </article>
+            <article class="kpi">
+              <h3>NRR</h3>
+              <p class="kpi-value" id="kpi-nrr">—</p>
+              <p class="kpi-note" id="kpi-nrr-note">
+                MRR actual de la base inicial ÷ MRR inicial
+              </p>
+              <div class="spark small"><canvas id="spark-nrr"></canvas></div>
+            </article>
+            <article class="kpi">
+              <h3>Churn de clientes</h3>
+              <p class="kpi-value" id="kpi-churn">—</p>
+              <p class="kpi-note" id="kpi-churn-note"></p>
+              <div class="spark small"><canvas id="spark-churn"></canvas></div>
+            </article>
+            <article class="kpi">
+              <h3>Quick Ratio</h3>
+              <p class="kpi-value" id="kpi-quick">—</p>
+              <p class="kpi-note" id="kpi-quick-note">
+                (new + expansion) ÷ (contraction + churn)
+              </p>
+              <div class="spark small"><canvas id="spark-quick"></canvas></div>
+            </article>
+          </div>
+
+          <div class="charts two-one">
+            <figure class="chart">
+              <figcaption>
+                <strong>MRR en el tiempo</strong>
+                <span>Últimos 5 minutos, USD</span>
+              </figcaption>
+              <div class="canvas-box"><canvas id="chart-mrr"></canvas></div>
+            </figure>
+            <figure class="chart">
+              <figcaption>
+                <strong>Movimientos de MRR</strong>
+                <span>Ventanas de 10 segundos, USD</span>
+              </figcaption>
+              <div class="canvas-box">
+                <canvas id="chart-movements"></canvas>
+              </div>
+              <p class="chart-note" id="movement-totals"></p>
+            </figure>
+          </div>
+
+          <div class="charts one-one">
+            <figure class="chart">
+              <figcaption>
+                <strong>MRR por país</strong>
+                <span>USD, con la variación de los últimos 5 minutos</span>
+              </figcaption>
+              <div class="canvas-box short">
+                <canvas id="chart-country"></canvas>
+              </div>
+            </figure>
+            <figure class="chart">
+              <figcaption>
+                <strong>MRR por plan</strong>
+                <span>USD, con la variación de los últimos 5 minutos</span>
+              </figcaption>
+              <div class="canvas-box short">
+                <canvas id="chart-plan"></canvas>
+              </div>
+            </figure>
+          </div>
+        </section>
+
+        <section id="verification" aria-labelledby="h-verification">
+          <h2 id="h-verification" class="section-title">Verificación</h2>
+          <p class="section-lead">
+            Cada mensaje de <code>mrr_movements</code> se guarda en una base de
+            datos. Con el sistema en pausa, el MRR del dashboard debe coincidir
+            con la suma de lo guardado.
+          </p>
+          <div class="kpis verify">
+            <article class="kpi">
+              <h3>MRR del dashboard</h3>
+              <p class="kpi-value" id="v-dashboard">—</p>
+              <p class="kpi-note">Calculado por Flink</p>
+            </article>
+            <article class="kpi">
+              <h3>MRR guardado</h3>
+              <p class="kpi-value" id="v-stored">—</p>
+              <p class="kpi-note" id="v-stored-note">
+                MRR inicial + suma de lo guardado
+              </p>
+            </article>
+            <article class="kpi" id="kpi-difference">
+              <h3>Diferencia</h3>
+              <p class="kpi-value" id="v-difference">—</p>
+              <p class="kpi-note" id="v-status"></p>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div
+      class="overlay"
+      id="overlay"
+      role="alertdialog"
+      aria-live="assertive"
+      hidden
+    >
+      <div class="overlay-card">
+        <h2>Reiniciando la plataforma</h2>
+        <p class="overlay-phase" id="overlay-phase"></p>
+        <p class="overlay-time" id="overlay-time"></p>
+        <div class="progress"><span id="overlay-bar"></span></div>
+        <p class="error" id="overlay-error" hidden></p>
+      </div>
+    </div>
+
+    <script src="/static/vendor/chart.umd.js"></script>
+    <script src="/static/view.js"></script>
+    <script src="/static/app.js"></script>
   </body>
 </html>

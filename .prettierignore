@@ -10,3 +10,6 @@ package-lock.json
 
 # Generated coverage report
 htmlcov
+
+# Third-party files served as they are
+src/backend/static/vendor

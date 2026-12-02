@@ -10,6 +10,7 @@
     "format": "prettier --write . && yapf -i -r .",
     "format:check": "prettier --check . && yapf --diff -r .",
     "lint": "pylint --recursive=y .",
-    "spell": "cspell --no-progress"
+    "spell": "cspell --no-progress",
+    "test:js": "node --test tests/dashboard/view.test.js"
   }
 }
