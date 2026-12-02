@@ -20,7 +20,7 @@ custom:
   platform:
     # The account id makes the name unique across AWS accounts
     bucketName: ${env:DEPLOY_APP}-platform-${aws:accountId}
-    instanceType: ${param:instanceType, 'm7i.xlarge'}
+    instanceType: ${param:instanceType, 'm7i.2xlarge'}
     # Amazon Linux 2023 x86_64 in us-east-1. It is pinned because a reference
     # to the public SSM parameter would replace the instance and its disk each
     # time AWS publishes a new image

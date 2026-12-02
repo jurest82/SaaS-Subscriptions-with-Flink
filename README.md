@@ -113,5 +113,5 @@ The bucket of the `platform` stack must be empty before: `aws s3 rm s3://$BUCKET
 
 ### Serverless Framework deployment variables
 
-- `instanceType`: type of the EC2 instance, `m7i.xlarge` by default. Set it with `serverless deploy --param instanceType=<type>`
+- `instanceType`: type of the EC2 instance, `m7i.2xlarge` by default. Set it with `serverless deploy --param instanceType=<type>`
 - Other deployment options can be set through CLI command. More info [here](https://www.serverless.com/framework/docs/providers/aws/cli-reference/deploy/)
