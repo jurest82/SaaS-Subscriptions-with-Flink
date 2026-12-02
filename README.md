@@ -14,6 +14,7 @@
   - [Glossary](#glossary)
     - [AWS environment variables: `.envs/aws.env`](#aws-environment-variables-envsawsenv)
     - [Serverless Framework environment variables: `.envs/sls.env`](#serverless-framework-environment-variables-envsslsenv)
+    - [Application environment variables: `.envs/app.env`](#application-environment-variables-envsappenv)
     - [Serverless Framework deployment variables](#serverless-framework-deployment-variables)
 
 ---
@@ -26,16 +27,16 @@ The design decisions of the project are in [DECISIONES.md](DECISIONES.md).
 
 ### Platform
 
-The platform runs as containers: Apache Kafka, Confluent Schema Registry, Apache Flink, PostgreSQL and the event generator. [`infrastructure/compose/docker-compose.yml`](infrastructure/compose/docker-compose.yml) defines them, and the development container starts them with the rest of the project, so what runs in Visual Studio Code is what the virtual machine runs.
+The platform runs as containers: Apache Kafka, Confluent Schema Registry, Apache Flink, PostgreSQL, the event generator and the backend. [`infrastructure/compose/docker-compose.yml`](infrastructure/compose/docker-compose.yml) defines them, and the development container starts them with the rest of the project, so what runs in Visual Studio Code is what the virtual machine runs.
 
-The `topics-init` service creates the Kafka topics and PostgreSQL loads the plans and the exchange rates the first time it starts. The `flink-job` service submits the Flink job, which enriches every event with the previous plan and the price in force, discards the duplicates, corrects the late events and writes the MRR movements, and submits it again if it stops. The `generator` service emits the membership events and the 100,000 initial customers, and starts paused: an internal HTTP API starts, pauses and resets it, changes its rate and launches its scenarios. The topics, the Avro schemas and the tables are described in the [data contracts](src/contracts/README.md). In AWS the containers run on one EC2 instance, created by a Serverless Framework stack (see [Deployment](#deployment)).
+The `topics-init` service creates the Kafka topics and PostgreSQL loads the plans and the exchange rates the first time it starts. The `flink-job` service submits the Flink job, which enriches every event with the previous plan and the price in force, discards the duplicates, corrects the late events and writes the MRR movements, and submits it again if it stops. The `generator` service emits the membership events and the 100,000 initial customers, and starts paused: an internal HTTP API starts, pauses and resets it, changes its rate and launches its scenarios. The `backend` service serves the web interface: it asks for a user and a password (a login page and a signed cookie), controls the generator, the price table and the Flink job, restarts the platform to its initial state, and sends the live metrics to the browser with server-sent events. The topics, the Avro schemas and the tables are described in the [data contracts](src/contracts/README.md). In AWS the containers run on one EC2 instance, created by a Serverless Framework stack (see [Deployment](#deployment)).
 
 ### Repository structure
 
 - **`.docker/`**: the Dockerfile, the Docker Compose file and the scripts that the development container runs on creation.
 - **`.envs/`**: the environment files with the credentials, which Git ignores. Each one has an `.example` file.
 - **`infrastructure/`**: the Docker Compose file of the platform, its Docker images, the deployment and capacity scripts, and the Serverless Framework stacks: the virtual machine in AWS and the cost budget.
-- **`src/`**: the source code. `src/contracts/` has the data contracts, `src/db/` has the PostgreSQL schema and seed, `src/generator/` is the event generator, `src/flink_job/` is the Flink job and `src/common/` has the code shared by the components.
+- **`src/`**: the source code. `src/contracts/` has the data contracts, `src/db/` has the PostgreSQL schema and seed, `src/generator/` is the event generator, `src/flink_job/` is the Flink job, `src/backend/` is the backend and `src/common/` has the code shared by the components.
 - **`tests/`**: the unit and integration tests.
 - **`DECISIONES.md`**: the design decisions of the project.
 
@@ -52,7 +53,7 @@ These steps are tailored to work with Visual Studio Code, but you are free to ch
 
 ### Environment variables
 
-In the `.envs` folder, create the env files with the variables described [here](#glossary). Each one has an `.example` file to copy.
+In the `.envs` folder, create the env files with the variables described [here](#glossary). Each one has an `.example` file to copy. `app.env` is optional: without it the backend accepts the user `demo` with the password `demo`, which is only for development.
 
 ### Tests
 
@@ -110,6 +111,13 @@ The bucket of the `platform` stack must be empty before: `aws s3 rm s3://$BUCKET
 ### Serverless Framework environment variables: `.envs/sls.env`
 
 - `SERVERLESS_ACCESS_KEY`: Serverless _Secret API Key_, used by the Serverless Framework CLI for licensing
+
+### Application environment variables: `.envs/app.env`
+
+- `APP_USER`: user that the web interface accepts
+- `APP_PASSWORD`: password that the web interface accepts
+- `APP_SECRET`: secret that signs the session cookie. If it is empty, a random one is generated each time the backend starts and the sessions end with it
+- `COOKIE_SECURE`: set it to `1` when the interface is served over HTTPS, so the browser sends the cookie only through it
 
 ### Serverless Framework deployment variables
 
