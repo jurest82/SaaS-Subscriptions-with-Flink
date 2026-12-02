@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Plataforma de membresías</title>
+    <style>
+      body {
+        margin: 16px;
+        font-family: system-ui, sans-serif;
+        background: #f4f6f8;
+        color: #1d2733;
+      }
+      @media (prefers-color-scheme: dark) {
+        body {
+          background: #0f1720;
+          color: #e6edf3;
+        }
+      }
+      pre {
+        white-space: pre-wrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Plataforma de membresías</h1>
+    <p>El panel completo llega con la siguiente etapa. Estado en vivo:</p>
+    <pre id="state">Esperando datos…</pre>
+    <script>
+      const source = new EventSource('/api/stream')
+      source.addEventListener('state', (event) => {
+        document.getElementById('state').textContent = JSON.stringify(
+          JSON.parse(event.data),
+          null,
+          2
+        )
+      })
+    </script>
+  </body>
+</html>

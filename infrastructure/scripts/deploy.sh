@@ -3,6 +3,7 @@ set -euo pipefail
 
 STACK=${DEPLOY_APP}-platform
 PATHS=(
+    infrastructure/backend
     infrastructure/compose
     infrastructure/flink
     infrastructure/python

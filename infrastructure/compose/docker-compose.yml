@@ -210,6 +210,52 @@ services:
     command: ['sh', '/opt/job/submit_job.sh']
     restart: unless-stopped
 
+  backend:
+    build:
+      context: ../backend
+    container_name: SaasBackend
+    logging: *default-logging
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      generator:
+        condition: service_healthy
+      flink-jobmanager:
+        condition: service_started
+    ports:
+      - '8080:8080'
+    env_file:
+      - path: ../../.envs/app.env
+        required: false
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      DATABASE_URL: postgresql://saas:${POSTGRES_PASSWORD:-saas}@postgres:5432/saas
+      FLINK_REST_URL: http://flink-jobmanager:8081
+      GENERATOR_URL: http://generator:8090
+      CHECKPOINTS_DIR: /opt/flink/checkpoints
+      PYTHONPATH: /app/src
+    volumes:
+      - ../../src:/app/src:ro
+      - flink-checkpoints:/opt/flink/checkpoints
+    command: ['python', '-m', 'backend.main']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          'import urllib.request; urllib.request.urlopen("http://localhost:8080/login", timeout=3)',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
 volumes:
   kafka-data:
   postgres-data:
