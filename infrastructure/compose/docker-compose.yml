@@ -204,7 +204,7 @@ services:
     platform: linux/amd64
     container_name: SaasFlinkTaskManager
     logging: *default-logging
-    command: taskmanager
+    entrypoint: ['/bin/bash', '/taskmanager.sh']
     depends_on:
       - flink-jobmanager
     environment:
@@ -218,6 +218,7 @@ services:
         execution.checkpointing.dir: file:///opt/flink/checkpoints
     volumes:
       - flink-checkpoints:/opt/flink/checkpoints
+      - ../flink/taskmanager.sh:/taskmanager.sh:ro
     restart: unless-stopped
 
   flink-job:
