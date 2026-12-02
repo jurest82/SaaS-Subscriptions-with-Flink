@@ -1,12 +1,12 @@
 import os
-import zlib
 
 from pyflink.common import Configuration, Types
 from pyflink.datastream import StreamExecutionEnvironment
 from pyflink.table import StreamTableEnvironment
 
+from flink_job.buckets import bucket_of
 from flink_job.combiner import METRIC_TYPE, MetricsCombiner
-from flink_job.processor import (ENRICHED_TYPE, MOVEMENTS, PARTIALS,
+from flink_job.processor import (ENRICHED_TYPE, MOVEMENTS, DELTAS,
                                  MembershipProcessor)
 
 KAFKA = os.environ.get('KAFKA_BOOTSTRAP_SERVERS', 'kafka:9092')
@@ -14,13 +14,11 @@ REGISTRY = os.environ.get('SCHEMA_REGISTRY_URL', 'http://schema-registry:8081')
 DATABASE_URL = os.environ.get('DATABASE_URL',
                               'postgresql://saas:saas@postgres:5432/saas')
 
-BUCKETS = 48
-
 SETTINGS = {
     'pipeline.name':
         'membership',
     'parallelism.default':
-        '3',
+        '6',
     'state.backend.type':
         'rocksdb',
     'execution.checkpointing.interval':
@@ -176,8 +174,7 @@ def sink_ddl(topic, columns):
 def keyed(t_env, topic):
     table = t_env.from_path(topic)
     return t_env.to_data_stream(table).key_by(
-        lambda row: zlib.crc32(row.customer_id.encode()) % BUCKETS,
-        key_type=Types.INT())
+        lambda row: bucket_of(row.customer_id), key_type=Types.INT())
 
 
 def main():
@@ -202,9 +199,9 @@ def main():
         'movements_stream',
         t_env.from_data_stream(enriched.get_side_output(MOVEMENTS)))
 
-    metrics = enriched.get_side_output(PARTIALS).key_by(
-        lambda part: 0, key_type=Types.INT()).process(MetricsCombiner(),
-                                                      output_type=METRIC_TYPE)
+    metrics = enriched.get_side_output(DELTAS).key_by(
+        lambda delta: 0, key_type=Types.INT()).process(
+            MetricsCombiner(), output_type=METRIC_TYPE).set_parallelism(1)
     t_env.create_temporary_view('metrics_stream',
                                 t_env.from_data_stream(metrics))
 

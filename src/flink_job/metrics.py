@@ -1,3 +1,4 @@
+from collections import namedtuple
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
@@ -10,6 +11,10 @@ INITIAL_CUSTOMERS = 100000
 COUNTRIES = ('MX', 'CO', 'DO')
 PLANS = ('emprendedor', 'pyme', 'pro', 'plus')
 MOVEMENTS = ('new', 'expansion', 'contraction', 'churn')
+
+Delta = namedtuple(
+    'Delta',
+    ['received', 'duplicate', 'before', 'after', 'base_mrr', 'movements'])
 
 
 def contribution(timeline):
@@ -26,10 +31,9 @@ def window_start(event_time):
 
 
 class Metrics:
-    """The additive quantities from which the metrics are computed.
-
-    Every quantity is cumulative, so the partial of a bucket can be sent again
-    and the sum of the partials never counts anything twice."""
+    """The quantities from which the metrics are computed. They change only
+    when a Delta is applied, and the Deltas travel in the same checkpoint
+    epoch as the events that produced them."""
 
     def __init__(self):
         self.mrr_country = {}
@@ -43,62 +47,20 @@ class Metrics:
         self.windows = {}
         self.events_received = 0
         self.duplicates_discarded = 0
-        self.dirty = False
-        self.timer_armed = False
+        self.armed_for = 0
+        self.last_emit = 0
 
-    def received(self, duplicate):
-        self.events_received += 1
-        self.duplicates_discarded += bool(duplicate)
-        self.dirty = True
-
-    def apply_change(self, before, after):
-        self._apply(before, -1)
-        self._apply(after, 1)
-        self.dirty = True
-
-    def register_initial(self, base_mrr):
-        self.initial_mrr += base_mrr
-        self.initial_customers += 1
-        self.dirty = True
-
-    def apply_movement(self, movement_type, delta, event_time):
-        self.movement_totals[movement_type] += delta
-        start = window_start(event_time)
-        window = self.windows.setdefault(start, dict.fromkeys(MOVEMENTS, ZERO))
-        window[movement_type] += delta
-        self._prune()
-        self.dirty = True
-
-    def add(self, other):
-        for country, value in other.mrr_country.items():
-            self.mrr_country[country] = self.mrr_country.get(country,
-                                                             ZERO) + value
-        for plan, value in other.mrr_plan.items():
-            self.mrr_plan[plan] = self.mrr_plan.get(plan, ZERO) + value
-        for country, value in other.active_country.items():
-            self.active_country[country] = self.active_country.get(country,
-                                                                   0) + value
-        self.initial_mrr += other.initial_mrr
-        self.initial_customers += other.initial_customers
-        self.initial_current_mrr += other.initial_current_mrr
-        self.initial_inactive += other.initial_inactive
-        for kind, value in other.movement_totals.items():
-            self.movement_totals[kind] += value
-        for start, window in other.windows.items():
-            mine = self.windows.setdefault(start,
-                                           dict.fromkeys(MOVEMENTS, ZERO))
-            for kind, value in window.items():
-                mine[kind] += value
-        self.events_received += other.events_received
-        self.duplicates_discarded += other.duplicates_discarded
-        self._prune()
-
-    @staticmethod
-    def combine(parts):
-        total = Metrics()
-        for part in parts:
-            total.add(part)
-        return total
+    def apply(self, delta):
+        if delta.received:
+            self.events_received += 1
+            self.duplicates_discarded += bool(delta.duplicate)
+        self._apply(delta.before, -1)
+        self._apply(delta.after, 1)
+        if delta.base_mrr is not None:
+            self.initial_mrr += delta.base_mrr
+            self.initial_customers += 1
+        for movement_type, amount, event_time in delta.movements:
+            self._apply_movement(movement_type, amount, event_time)
 
     def rows(self):
         mrr_total = sum((self.mrr_country.get(c, ZERO) for c in COUNTRIES),
@@ -148,6 +110,13 @@ class Metrics:
             if not active:
                 self.initial_inactive += sign
 
+    def _apply_movement(self, movement_type, amount, event_time):
+        self.movement_totals[movement_type] += amount
+        window = self.windows.setdefault(window_start(event_time),
+                                         dict.fromkeys(MOVEMENTS, ZERO))
+        window[movement_type] += amount
+        self._prune()
+
     def _prune(self):
         if not self.windows:
             return
@@ -175,28 +144,37 @@ class Metrics:
         return rows
 
 
-def track_movements(metrics, emissions):
-    for emission in emissions:
-        if emission.delta or not emission.is_correction:
-            metrics.apply_movement(emission.movement_type, emission.delta,
-                                   emission.entry.event_time)
+def movements_of(emissions):
+    return [(emission.movement_type, emission.delta, emission.entry.event_time)
+            for emission in emissions
+            if emission.delta or not emission.is_correction]
+
+
+def event_delta(timeline, event, quote):
+    before = contribution(timeline)
+    emissions, duplicate = timeline.add(event, quote)
+    delta = Delta(True, duplicate, before, contribution(timeline), None,
+                  movements_of(emissions))
+    return emissions, delta
+
+
+def initial_delta(timeline, plan_id, country, quote):
+    before = contribution(timeline)
+    known = timeline.initial
+    emissions = timeline.set_initial(plan_id, quote, country)
+    delta = Delta(False, False, before, contribution(timeline),
+                  None if known else timeline.base.mrr_usd,
+                  movements_of(emissions))
+    return emissions, delta
 
 
 def track_event(metrics, timeline, event, quote):
-    before = contribution(timeline)
-    emissions, duplicate = timeline.add(event, quote)
-    metrics.received(duplicate)
-    metrics.apply_change(before, contribution(timeline))
-    track_movements(metrics, emissions)
+    emissions, delta = event_delta(timeline, event, quote)
+    metrics.apply(delta)
     return emissions
 
 
 def track_initial(metrics, timeline, plan_id, country, quote):
-    before = contribution(timeline)
-    known = timeline.initial
-    emissions = timeline.set_initial(plan_id, quote, country)
-    metrics.apply_change(before, contribution(timeline))
-    if not known:
-        metrics.register_initial(timeline.base.mrr_usd)
-    track_movements(metrics, emissions)
+    emissions, delta = initial_delta(timeline, plan_id, country, quote)
+    metrics.apply(delta)
     return emissions
