@@ -247,6 +247,7 @@ def test_the_movements_go_to_the_window_of_their_event_time(
     assert three[key] == two[key]
 
 
+@pytest.mark.slow
 def test_every_change_shows_in_the_metrics_within_five_seconds(
         registry, snapshots):
     latencies = []
@@ -264,6 +265,7 @@ def test_every_change_shows_in_the_metrics_within_five_seconds(
     assert p90 < LATENCY_BUDGET_SECONDS
 
 
+@pytest.mark.slow
 def test_the_mrr_of_the_metrics_equals_the_sum_of_the_movements(
         registry, snapshots):
     generator('POST', '/pause')
@@ -293,6 +295,7 @@ def test_the_mrr_of_the_metrics_equals_the_sum_of_the_movements(
                                                         None)] == total
 
 
+@pytest.mark.slow
 def test_the_counters_continue_after_the_job_recovers(registry, snapshots):
     before = snapshots.fresh()
     send(registry, [make_event(new_customer(), 'purchase', 'pyme')])

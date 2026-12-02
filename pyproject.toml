@@ -9,8 +9,8 @@ split_complex_comprehension = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src", "tests/platform"]
-addopts = "-v"
+pythonpath = ["src", "tests", "tests/platform"]
+addopts = "-v -p slow_tests"
 
 [tool.pylint]
 max-line-length = 80

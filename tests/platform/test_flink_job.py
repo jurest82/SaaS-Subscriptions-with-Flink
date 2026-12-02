@@ -392,6 +392,7 @@ def read_quiet(registry, topic, offsets, quiet=5):
     return messages
 
 
+@pytest.mark.slow
 def test_the_movements_of_the_generator_add_up_for_every_customer(registry):
     generator('POST', '/pause')
     generator('POST', '/rate', {
@@ -441,6 +442,7 @@ def came_back(first_job):
     return job_id if job_id not in (None, first_job) else None
 
 
+@pytest.mark.slow
 def test_the_job_recovers_by_itself_with_the_state_it_had(registry):
     customer = new_customer()
     offsets = offsets_now()
