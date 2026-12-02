@@ -72,3 +72,15 @@ The MRR of the current state does not depend on the order of arrival: it is adju
 ## PostgreSQL
 
 The tables are in [`../db/schema.sql`](../db/schema.sql). The seed, [`../db/seed.sql`](../db/seed.sql), replaces the content of both tables, so running it again restores the initial prices and rates.
+
+### Stored movements
+
+The verifier, a service of the platform, stores every message of `mrr_movements` that Flink commits. It reads with `isolation.level` set to `read_committed`, so a message of an aborted transaction never reaches the tables. It creates its tables when it starts, because `schema.sql` only runs the first time that PostgreSQL starts.
+
+| Table              | Columns                                                                                                                                                                                        | Description                                                                                                |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `stored_movements` | `kafka_partition`, `kafka_offset` (primary key), `event_id`, `customer_id`, `country`, `segment`, `event_time`, `mrr_delta_usd numeric(18,2)`, `movement_type`, `is_correction`, `received_at` | One row per message, corrections included                                                                  |
+| `stored_offsets`   | `kafka_partition` (primary key), `next_offset`                                                                                                                                                 | Where to resume. It is written in the same transaction as the rows, so a restart neither loses nor repeats |
+| `stored_totals`    | `folded_rows`, `folded_sum`                                                                                                                                                                    | The messages older than one hour, folded into a subtotal so that the table does not grow without limit     |
+
+The number of messages and their sum are the rows plus the subtotal, so folding changes neither. The MRR that Verification compares with the dashboard is `initial_mrr` plus that sum. "Reiniciar" empties the three tables.

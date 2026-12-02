@@ -27,6 +27,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Counters of the messages written and the time of the newest event in the metrics of the Flink job, for the rates and the latency of the pipeline
 - The seven metrics in the Flink job (MRR in total, by country and by plan, active customers, ARPA, movements in windows of 10 seconds, NRR, customer churn and Quick Ratio), written every 500 milliseconds as rows to the topic `metrics`, with the counters of events received and duplicates discarded
 
+- Web interface in `src/backend/static/`, a single page with Control, Pipeline, Metrics and Verification: a chart for each of the seven metrics, the variation of the MRR by country and plan, the rates and the state of the pipeline, a progress screen for "Reiniciar" and warnings when Flink recovers or a scenario runs out of customers
+- Verifier in `src/verifier/`, a service of the platform that stores every message of `mrr_movements` in PostgreSQL and lets Verification compare the MRR of the dashboard with the sum of what was stored
+- `GET /api/verification` in the backend and a phase of "Reiniciar" that empties the stored movements
+
 ### Removed
 
 - The smoke job of the environment, its Docker Compose services and its tests, replaced by the Flink job
