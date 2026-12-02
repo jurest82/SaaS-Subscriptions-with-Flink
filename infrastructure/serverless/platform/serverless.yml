@@ -25,3 +25,6 @@ custom:
     # to the public SSM parameter would replace the instance and its disk each
     # time AWS publishes a new image
     imageId: ami-000d209a4fc9822c4
+    # AWS managed prefix list com.amazonaws.global.cloudfront.origin-facing in
+    # us-east-1
+    cloudFrontPrefixListId: pl-3b927c52

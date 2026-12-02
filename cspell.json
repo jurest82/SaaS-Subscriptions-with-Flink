@@ -30,6 +30,7 @@
     "isready",
     "jobmanager",
     "kafkastore",
+    "keepalive",
     "linux",
     "mexico",
     "microsegundos",

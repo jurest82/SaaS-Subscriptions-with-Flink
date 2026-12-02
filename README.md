@@ -77,9 +77,12 @@ The `platform` stack creates:
 
 - An x86_64 EC2 instance in the default VPC of the account, running Amazon Linux 2023 with Docker.
 - An IAM role for AWS Systems Manager, which lets the instance read the code package and receive commands.
-- A security group without inbound rules.
+- A security group whose only inbound rule is TCP 8080 from CloudFront (the AWS managed prefix list `com.amazonaws.global.cloudfront.origin-facing`).
+- An Elastic IP associated with the instance, so its address survives a stop and a start.
 - A private S3 bucket for the code package.
-- SSM parameters with the instance id and the bucket name: `/saas-subscriptions-platform/InstanceId` and `/saas-subscriptions-platform/CodeBucketName`.
+- SSM parameters with the instance id, the bucket name and the Elastic IP: `/saas-subscriptions-platform/InstanceId`, `/saas-subscriptions-platform/CodeBucketName` and `/saas-subscriptions-platform/ElasticIp`. The instance reads the application credentials from the SecureString parameters under `/saas-subscriptions-platform/app/`.
+
+The `access` stack creates the CloudFront distribution that serves the backend over HTTPS with its `*.cloudfront.net` certificate. It forwards every method and cookie, caches nothing and reaches the instance by the public DNS name of the Elastic IP, read from the `platform` stack. The traffic between CloudFront and the instance uses HTTP. Its domain is published as `/saas-subscriptions-access/DistributionDomain`. It is independent from `platform`, so removing it does not touch the instance.
 
 The `budgets` stack creates a monthly cost budget for the account, which sends an email to `ALERTS_EMAIL` at 50, 80 and 100 % of the actual cost and at 100 % of the forecast. It is independent from `platform`, so removing the platform keeps the alerts.
 
@@ -87,8 +90,10 @@ Deployment order:
 
 1. Deploy the `budgets` stack.
 2. Deploy the `platform` stack.
-3. Run `infrastructure/scripts/deploy.sh`. It packages the files that the platform runs, uploads the package to the bucket and starts the platform on the instance with AWS Systems Manager Run Command, waiting until it ends. Run it again to update the code.
-4. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It starts the event generator at 3,000 events per second for 5 minutes, prints the lag of the Flink job and the use of the machine every 30 seconds, and summarizes the result at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
+3. Deploy the `access` stack. If the origin cannot be read from SSM, pass it with `serverless deploy --param originDomain=<public DNS name of the Elastic IP>`.
+4. Run `infrastructure/scripts/app_credentials.sh` once, and again whenever the credentials change. It stores the user, the password and the cookie secret of `.envs/app.env` as SecureString parameters, and refuses the development credentials.
+5. Run `infrastructure/scripts/deploy.sh`. It packages the files that the platform runs, uploads the package to the bucket, writes `app.env` on the instance from the SSM parameters and starts the platform with AWS Systems Manager Run Command, waiting until it ends. It stops if the credentials are not in SSM. Run it again to update the code.
+6. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It starts the event generator at 3,000 events per second for 5 minutes, prints the lag of the Flink job and the use of the machine every 30 seconds, and summarizes the result at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
 
 ### Remove
 

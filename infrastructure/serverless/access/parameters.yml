@@ -1,0 +1,8 @@
+Resources:
+  DistributionDomain:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub /${AWS::StackName}/DistributionDomain
+      Tier: Standard
+      Type: String
+      Value: !GetAtt Distribution.DomainName

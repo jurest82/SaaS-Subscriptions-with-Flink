@@ -29,18 +29,30 @@ git archive --format=tar.gz -o "$PACKAGE" HEAD "${PATHS[@]}"
 echo "2/3: Uploading the package to s3://$BUCKET."
 aws s3 cp "$PACKAGE" "s3://$BUCKET/platform.tar.gz"
 
+CREDENTIALS=$(cat <<'EOS'
+mkdir -p .envs
+aws ssm get-parameters-by-path --path "/$STACK/app" --with-decryption --query 'Parameters[].[Name,Value]' --output text | awk -F'\t' '{n = split($1, p, "/"); print p[n] "=" $2}' > .envs/app.env
+chmod 600 .envs/app.env
+grep -q '^APP_PASSWORD=.' .envs/app.env || { echo "ERROR: the credentials are not in SSM, run infrastructure/scripts/app_credentials.sh first."; exit 1; }
+EOS
+)
+
 echo "3/3: Starting the platform on $INSTANCE_ID."
 PARAMETERS=$(jq -n \
     --arg dir "$REMOTE_DIR" \
     --arg bucket "$BUCKET" \
     --arg region "$AWS_DEFAULT_REGION" \
+    --arg stack "$STACK" \
+    --arg credentials "$CREDENTIALS" \
     '{commands: [
         "set -e",
         "export AWS_DEFAULT_REGION=\($region)",
+        "export STACK=\($stack)",
         "mkdir -p \($dir)",
         "cd \($dir)",
         "aws s3 cp s3://\($bucket)/platform.tar.gz .",
         "tar xzf platform.tar.gz",
+        $credentials,
         "docker compose -f infrastructure/compose/docker-compose.yml up -d --build > /tmp/platform-compose.log 2>&1 || { tail -n 40 /tmp/platform-compose.log; exit 1; }",
         "docker ps"
     ]}')

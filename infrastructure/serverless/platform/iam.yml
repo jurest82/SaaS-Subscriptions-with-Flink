@@ -21,6 +21,17 @@ Resources:
                 Action:
                   - s3:GetObject
                 Resource: !Sub ${CodeBucket.Arn}/platform.tar.gz
+        - PolicyName: ReadTheApplicationCredentials
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - ssm:GetParametersByPath
+                  - ssm:GetParameter
+                Resource:
+                  - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/app
+                  - !Sub arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/app/*
 
   InstanceProfile:
     Type: AWS::IAM::InstanceProfile

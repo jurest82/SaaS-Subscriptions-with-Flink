@@ -14,3 +14,11 @@ Resources:
       Tier: Standard
       Type: String
       Value: !Ref CodeBucket
+
+  ElasticIpAddress:
+    Type: AWS::SSM::Parameter
+    Properties:
+      Name: !Sub /${AWS::StackName}/ElasticIp
+      Tier: Standard
+      Type: String
+      Value: !Ref ElasticIp
