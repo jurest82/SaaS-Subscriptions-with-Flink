@@ -607,8 +607,12 @@
       resetSeenAt = Date.now()
     }
     if (!running) {
-      if (resetSeenAt !== null && state.reset && state.reset.error) {
-        showError(`Reiniciar falló: ${state.reset.error}`)
+      if (resetSeenAt !== null) {
+        text('price-message', '')
+        loadPrices()
+        if (state.reset && state.reset.error) {
+          showError(`Reiniciar falló: ${state.reset.error}`)
+        }
       }
       resetSeenAt = null
     }
