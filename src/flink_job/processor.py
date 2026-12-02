@@ -5,6 +5,7 @@ from pyflink.datastream import OutputTag
 from pyflink.datastream.functions import KeyedCoProcessFunction
 from pyflink.datastream.state import MapStateDescriptor
 
+from flink_job.metrics import Metrics, track_event, track_initial
 from flink_job.prices import PriceBook, PricePoller
 from flink_job.timeline import Timeline
 
@@ -47,6 +48,9 @@ def row_type(fields):
 ENRICHED_TYPE = row_type(ENRICHED_FIELDS)
 MOVEMENT_TYPE = row_type(MOVEMENT_FIELDS)
 MOVEMENTS = OutputTag('movements', MOVEMENT_TYPE)
+PARTIALS = OutputTag('partials', Types.PICKLED_BYTE_ARRAY())
+METRICS_KEY = '__metrics__'
+TICK_MS = 500
 
 
 def utc(value):
@@ -107,16 +111,41 @@ class MembershipProcessor(KeyedCoProcessFunction):
         quote = self.book.quote(event['plan_id'], event['country'],
                                 event['event_time'])
         timeline = self.state.get(value.customer_id) or Timeline()
-        emissions, _ = timeline.add(event, quote)
+        metrics = self.state.get(METRICS_KEY) or Metrics()
+        emissions = track_event(metrics, timeline, event, quote)
         self.state.put(value.customer_id, timeline)
+        self._save(ctx, metrics)
         yield from self._emit(value.customer_id, emissions)
 
     def process_element2(self, value, ctx):  # pylint: disable=unused-argument
         quote = self.book.quote(value.plan_id, value.country)
         timeline = self.state.get(value.customer_id) or Timeline()
-        emissions = timeline.set_initial(value.plan_id, quote)
+        metrics = self.state.get(METRICS_KEY) or Metrics()
+        emissions = track_initial(metrics, timeline, value.plan_id,
+                                  value.country, quote)
         self.state.put(value.customer_id, timeline)
+        self._save(ctx, metrics)
         yield from self._emit(value.customer_id, emissions)
+
+    def on_timer(self, timestamp, ctx):  # pylint: disable=unused-argument
+        metrics = self.state.get(METRICS_KEY)
+        self._arm(ctx)
+        if metrics is not None and metrics.dirty:
+            metrics.dirty = False
+            self.state.put(METRICS_KEY, metrics)
+            yield PARTIALS, (ctx.get_current_key(), metrics)
+
+    def _save(self, ctx, metrics):
+        if not metrics.timer_armed:
+            metrics.timer_armed = True
+            self._arm(ctx)
+        self.state.put(METRICS_KEY, metrics)
+
+    @staticmethod
+    def _arm(ctx):
+        service = ctx.timer_service()
+        now = service.current_processing_time()
+        service.register_processing_time_timer(now - now % TICK_MS + TICK_MS)
 
     @staticmethod
     def _emit(customer_id, emissions):

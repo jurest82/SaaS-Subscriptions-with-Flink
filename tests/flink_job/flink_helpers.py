@@ -45,3 +45,13 @@ def make_event(number, event_type, plan_id, seconds, country='MX'):
 
 def quote_for(book, event):
     return book.quote(event['plan_id'], event['country'], event['event_time'])
+
+
+def generator_arrivals(engine, seconds, rate):
+    arrivals = []
+    for index in range(seconds * rate):
+        now = START + timedelta(seconds=index / rate)
+        engine.generate(now)
+        arrivals += list(engine.due(now))
+    arrivals += [event for _, event, _ in engine.drain()]
+    return arrivals

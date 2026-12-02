@@ -5,7 +5,9 @@ from pyflink.common import Configuration, Types
 from pyflink.datastream import StreamExecutionEnvironment
 from pyflink.table import StreamTableEnvironment
 
-from flink_job.processor import (ENRICHED_TYPE, MOVEMENTS, MembershipProcessor)
+from flink_job.combiner import METRIC_TYPE, MetricsCombiner
+from flink_job.processor import (ENRICHED_TYPE, MOVEMENTS, PARTIALS,
+                                 MembershipProcessor)
 
 KAFKA = os.environ.get('KAFKA_BOOTSTRAP_SERVERS', 'kafka:9092')
 REGISTRY = os.environ.get('SCHEMA_REGISTRY_URL', 'http://schema-registry:8081')
@@ -80,6 +82,14 @@ SINKS = {
         is_correction BOOLEAN,
         processed_at TIMESTAMP(3)
         """,
+    'metrics':
+        """
+        metric STRING,
+        dimension STRING,
+        window_start TIMESTAMP(3),
+        `value` DECIMAL(24, 6),
+        emitted_at TIMESTAMP(3)
+        """,
     'mrr_movements':
         """
         kafka_key STRING,
@@ -109,6 +119,13 @@ INSERTS = {
             processed_at
         FROM enriched_stream
         """,
+    'metrics':
+        """
+        INSERT INTO metrics
+        SELECT metric, dimension, window_start,
+            CAST(`value` AS DECIMAL(24, 6)), emitted_at
+        FROM metrics_stream
+        """,
     'mrr_movements':
         """
         INSERT INTO mrr_movements
@@ -134,7 +151,14 @@ def source_ddl(topic, columns):
     """
 
 
+KEY_OPTIONS = """
+        'key.format' = 'raw',
+        'key.fields' = 'kafka_key',
+        'value.fields-include' = 'EXCEPT_KEY',"""
+
+
 def sink_ddl(topic, columns):
+    key = KEY_OPTIONS if 'kafka_key' in columns else ''
     return f"""
     CREATE TABLE {topic} ({columns}) WITH (
         'connector' = 'kafka',
@@ -142,12 +166,9 @@ def sink_ddl(topic, columns):
         'properties.bootstrap.servers' = '{KAFKA}',
         'properties.transaction.timeout.ms' = '600000',
         'sink.delivery-guarantee' = 'exactly-once',
-        'sink.transactional-id-prefix' = '{topic}',
-        'key.format' = 'raw',
-        'key.fields' = 'kafka_key',
+        'sink.transactional-id-prefix' = '{topic}',{key}
         'value.format' = 'avro-confluent',
-        'value.avro-confluent.url' = '{REGISTRY}',
-        'value.fields-include' = 'EXCEPT_KEY'
+        'value.avro-confluent.url' = '{REGISTRY}'
     )
     """
 
@@ -180,6 +201,12 @@ def main():
     t_env.create_temporary_view(
         'movements_stream',
         t_env.from_data_stream(enriched.get_side_output(MOVEMENTS)))
+
+    metrics = enriched.get_side_output(PARTIALS).key_by(
+        lambda part: 0, key_type=Types.INT()).process(MetricsCombiner(),
+                                                      output_type=METRIC_TYPE)
+    t_env.create_temporary_view('metrics_stream',
+                                t_env.from_data_stream(metrics))
 
     statements = t_env.create_statement_set()
     for insert in INSERTS.values():

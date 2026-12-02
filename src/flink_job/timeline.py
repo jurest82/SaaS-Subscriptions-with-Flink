@@ -74,14 +74,22 @@ class Timeline:
         self.entries = []
         self.newest = None
         self.arrivals = 0
+        self.country = None
+        self.initial = False
 
-    def set_initial(self, plan_id, quote):
+    def current(self):
+        return self.entries[-1].after if self.entries else self.base
+
+    def set_initial(self, plan_id, quote, country=None):
         self.base = snapshot_of(plan_id, quote)
+        self.initial = True
+        self.country = self.country or country
         return self._correct_follower(0, self.base)
 
     def add(self, event, quote):
         if any(e.event_id == event['event_id'] for e in self.entries):
             return [], True
+        self.country = self.country or event['country']
         entry = Entry(event['event_id'], event['event_time'],
                       event['event_type'], event['plan_id'], event['country'],
                       event['segment'], quote.currency,

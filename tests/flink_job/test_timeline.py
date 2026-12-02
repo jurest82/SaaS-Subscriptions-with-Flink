@@ -2,7 +2,8 @@ import random
 from datetime import timedelta
 from decimal import Decimal
 
-from flink_helpers import (PLAN_USD, START, make_event, new_book, quote_for)
+from flink_helpers import (PLAN_USD, START, generator_arrivals, make_event,
+                           new_book, quote_for)
 
 from flink_job.timeline import Timeline
 from generator.engine import CANCELLED, Engine
@@ -225,16 +226,6 @@ def test_any_arrival_order_gives_exact_movements():
 def final_mrr(engine, number):
     plan = engine.plan[number]
     return Decimal('0.00') if plan == CANCELLED else PLAN_USD[PLANS[plan]]
-
-
-def generator_arrivals(engine, seconds, rate):
-    arrivals = []
-    for index in range(seconds * rate):
-        now = START + timedelta(seconds=index / rate)
-        engine.generate(now)
-        arrivals += list(engine.due(now))
-    arrivals += [event for _, event, _ in engine.drain()]
-    return arrivals
 
 
 def replay(arrivals, initial):
