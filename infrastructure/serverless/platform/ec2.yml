@@ -13,22 +13,33 @@ Resources:
       AllocationId: !GetAtt ElasticIp.AllocationId
       InstanceId: !Ref Instance
 
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: ${self:custom.servicePrefix}
+      LaunchTemplateData:
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: ${self:custom.platform.volumeSize}
+              VolumeType: gp3
+              Iops: ${self:custom.platform.volumeIops}
+              Throughput: ${self:custom.platform.volumeThroughput}
+              Encrypted: true
+              DeleteOnTermination: true
+
   Instance:
     Type: AWS::EC2::Instance
     Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
       ImageId: ${self:custom.platform.imageId}
       InstanceType: ${self:custom.platform.instanceType}
       AvailabilityZone: !Select [0, !GetAZs '']
       IamInstanceProfile: !Ref InstanceProfile
       SecurityGroupIds:
         - !GetAtt InstanceSecurityGroup.GroupId
-      BlockDeviceMappings:
-        - DeviceName: /dev/xvda
-          Ebs:
-            VolumeSize: 60
-            VolumeType: gp3
-            Encrypted: true
-            DeleteOnTermination: true
       MetadataOptions:
         HttpTokens: required
       Tags:
