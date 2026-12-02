@@ -1,3 +1,4 @@
+import pickle
 import random
 from datetime import timedelta
 from decimal import Decimal
@@ -6,7 +7,8 @@ from flink_helpers import (PLAN_USD, START, generator_arrivals, make_event,
                            new_book, quote_for)
 
 from flink_job.metrics import (KEPT_WINDOWS, MOVEMENTS, WINDOW_MS, Metrics,
-                               track_event, track_initial, window_start)
+                               event_delta, initial_delta, track_event,
+                               track_initial, window_start)
 from flink_job.timeline import Timeline
 from generator.engine import CANCELLED, COUNTRY_NAMES, Engine
 from generator.population import PLANS, build_initial_customers
@@ -215,46 +217,39 @@ def test_old_windows_are_dropped_and_the_totals_are_kept():
     assert bucket.metrics.movement_totals['expansion'] > 400
 
 
-def test_the_partials_of_several_buckets_add_up_like_one_bucket():
+def test_the_deltas_rebuild_the_same_metrics_somewhere_else():
     rng = random.Random(3)
-    one, many = Bucket(), [Bucket() for _ in range(5)]
+    direct, rebuilt = Metrics(), Metrics()
+    timelines = {}
+    deltas = []
     for number in range(200):
         customer_id = f'C{number:06d}'
+        timeline = timelines.setdefault(customer_id, Timeline())
         plan = rng.choice(PLANS)
         country = rng.choice(('MX', 'CO', 'DO'))
-        one.initial(customer_id, plan, country)
-        many[number % 5].initial(customer_id, plan, country)
-    for number in range(150):
+        _, delta = initial_delta(timeline, plan, country,
+                                 BOOK.quote(plan, country))
+        direct.apply(delta)
+        deltas.append(pickle.dumps(delta))
+    for number in range(300):
         customer_id = f'C{rng.randrange(200):06d}'
+        timeline = timelines[customer_id]
         event = make_event(number,
-                           'churn',
+                           rng.choice(('churn', 'upgrade')),
                            None,
-                           number,
-                           country=one.timeline(customer_id).country)
+                           number % 60,
+                           country=timeline.country)
+        event['plan_id'] = None if event['event_type'] == 'churn' else 'plus'
         event['event_id'] = f'x{number}'
-        one.event(event, customer_id)
-        many[int(customer_id[1:]) % 5].event(event, customer_id)
+        _, delta = event_delta(timeline, event, quote_for(BOOK, event))
+        direct.apply(delta)
+        deltas.append(pickle.dumps(delta))
 
-    combined = Metrics.combine([b.metrics for b in many])
-    assert sorted(combined.rows(), key=str) == sorted(one.metrics.rows(),
-                                                      key=str)
+    for delta in deltas:
+        rebuilt.apply(pickle.loads(delta))
 
-
-def test_sending_a_partial_again_does_not_count_it_twice():
-    bucket = Bucket()
-    bucket.initial('C000001', 'pyme', 'MX')
-    latest = {
-        0: bucket.metrics
-    }
-    bucket.event(make_event(1, 'upgrade', 'pro', 1))
-    latest[0] = bucket.metrics
-    latest[0] = bucket.metrics
-    rows = {
-        (m, d): v
-        for m, d, _, v in Metrics.combine(latest.values()).rows()
-    }
-    assert rows[('mrr_total', 'total')] == Decimal('50')
-    assert rows[('events_received', 'total')] == 1
+    assert sorted(rebuilt.rows(), key=str) == sorted(direct.rows(), key=str)
+    assert direct.events_received == 300
 
 
 def test_the_rows_have_the_expected_names_and_six_windows_of_four_types():

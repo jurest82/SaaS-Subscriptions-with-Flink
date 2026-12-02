@@ -15,12 +15,15 @@ from test_flink_job import (CUSTOMER_SCHEMA, CUSTOMERS, JOB_WAIT_SECONDS,
                             new_customer, offsets_now, produce, read_quiet,
                             rest, running_job, send, wait_for)
 
+from flink_job.buckets import BUCKETS, bucket_of
+
 METRICS = 'metrics'
 WAIT_SECONDS = 60
 LATENCY_BUDGET_SECONDS = 5
 DERIVED = {'arpa', 'nrr', 'quick_ratio'}
 ZERO = Decimal('0')
 RECEIVED = ('events_received', 'total', None)
+RUN_ID = uuid.uuid4().hex[:4]
 
 
 class Snapshots:
@@ -128,6 +131,30 @@ def test_a_customer_moves_the_state_metrics_step_by_step(registry, snapshots):
         ('active_customers', 'total'): -1,
         ('active_customers', 'MX'): -1,
         ('events_received', 'total'): 1
+    }
+
+
+def test_every_bucket_of_customers_reaches_the_metrics(registry, snapshots):
+    chosen, number = {}, 0
+    while len(chosen) < BUCKETS:
+        customer = f'B{RUN_ID}{number:05d}'
+        chosen.setdefault(bucket_of(customer), customer)
+        number += 1
+    before = snapshots.fresh()
+
+    send(registry, [
+        make_event(customer, 'purchase', 'pyme')
+        for customer in chosen.values()
+    ])
+    after = snapshots.after_received(before, BUCKETS)
+
+    assert changes(before, after) == {
+        ('mrr_total', 'total'): 25 * BUCKETS,
+        ('mrr_country', 'MX'): 25 * BUCKETS,
+        ('mrr_plan', 'pyme'): 25 * BUCKETS,
+        ('active_customers', 'total'): BUCKETS,
+        ('active_customers', 'MX'): BUCKETS,
+        ('events_received', 'total'): BUCKETS
     }
 
 
