@@ -1,4 +1,5 @@
 import os
+import zlib
 
 from pyflink.common import Configuration, Types
 from pyflink.datastream import StreamExecutionEnvironment
@@ -10,6 +11,8 @@ KAFKA = os.environ.get('KAFKA_BOOTSTRAP_SERVERS', 'kafka:9092')
 REGISTRY = os.environ.get('SCHEMA_REGISTRY_URL', 'http://schema-registry:8081')
 DATABASE_URL = os.environ.get('DATABASE_URL',
                               'postgresql://saas:saas@postgres:5432/saas')
+
+BUCKETS = 48
 
 SETTINGS = {
     'pipeline.name':
@@ -27,7 +30,13 @@ SETTINGS = {
     'execution.checkpointing.externalized-checkpoint-retention':
         'RETAIN_ON_CANCELLATION',
     'python.fn-execution.bundle.time':
-        '20'
+        '20',
+    'python.map-state.read-cache-size':
+        '20000',
+    'python.map-state.write-cache-size':
+        '20000',
+    'python.metric.enabled':
+        'false'
 }
 
 SOURCES = {
@@ -145,8 +154,9 @@ def sink_ddl(topic, columns):
 
 def keyed(t_env, topic):
     table = t_env.from_path(topic)
-    return t_env.to_data_stream(table).key_by(lambda row: row.customer_id,
-                                              key_type=Types.STRING())
+    return t_env.to_data_stream(table).key_by(
+        lambda row: zlib.crc32(row.customer_id.encode()) % BUCKETS,
+        key_type=Types.INT())
 
 
 def main():

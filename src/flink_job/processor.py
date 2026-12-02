@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 from pyflink.common import Row, Types
 from pyflink.datastream import OutputTag
 from pyflink.datastream.functions import KeyedCoProcessFunction
-from pyflink.datastream.state import ValueStateDescriptor
+from pyflink.datastream.state import MapStateDescriptor
 
 from flink_job.prices import PriceBook, PricePoller
 from flink_job.timeline import Timeline
@@ -85,8 +85,9 @@ class MembershipProcessor(KeyedCoProcessFunction):
         self.poller = None
 
     def open(self, runtime_context):
-        self.state = runtime_context.get_state(
-            ValueStateDescriptor('timeline', Types.PICKLED_BYTE_ARRAY()))
+        self.state = runtime_context.get_map_state(
+            MapStateDescriptor('timelines', Types.STRING(),
+                               Types.PICKLED_BYTE_ARRAY()))
         self.book = PriceBook()
         self.poller = PricePoller(self.book, self.database_url)
         self.poller.start()
@@ -94,7 +95,7 @@ class MembershipProcessor(KeyedCoProcessFunction):
     def close(self):
         self.poller.stop()
 
-    def process_element1(self, value, ctx):
+    def process_element1(self, value, ctx):  # pylint: disable=unused-argument
         event = {
             'event_id': value.event_id,
             'event_time': utc(value.event_time),
@@ -105,17 +106,17 @@ class MembershipProcessor(KeyedCoProcessFunction):
         }
         quote = self.book.quote(event['plan_id'], event['country'],
                                 event['event_time'])
-        timeline = self.state.value() or Timeline()
+        timeline = self.state.get(value.customer_id) or Timeline()
         emissions, _ = timeline.add(event, quote)
-        self.state.update(timeline)
-        yield from self._emit(ctx.get_current_key(), emissions)
+        self.state.put(value.customer_id, timeline)
+        yield from self._emit(value.customer_id, emissions)
 
-    def process_element2(self, value, ctx):
+    def process_element2(self, value, ctx):  # pylint: disable=unused-argument
         quote = self.book.quote(value.plan_id, value.country)
-        timeline = self.state.value() or Timeline()
+        timeline = self.state.get(value.customer_id) or Timeline()
         emissions = timeline.set_initial(value.plan_id, quote)
-        self.state.update(timeline)
-        yield from self._emit(ctx.get_current_key(), emissions)
+        self.state.put(value.customer_id, timeline)
+        yield from self._emit(value.customer_id, emissions)
 
     @staticmethod
     def _emit(customer_id, emissions):
