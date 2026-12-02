@@ -54,6 +54,7 @@ PARAMETERS=$(jq -n \
         "tar xzf platform.tar.gz",
         $credentials,
         "docker compose -f infrastructure/compose/docker-compose.yml up -d --build > /tmp/platform-compose.log 2>&1 || { tail -n 40 /tmp/platform-compose.log; exit 1; }",
+        "docker restart SaasBackend SaasVerifier",
         "docker ps"
     ]}')
 COMMAND_ID=$(aws ssm send-command \
