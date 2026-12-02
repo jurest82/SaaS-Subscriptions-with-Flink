@@ -21,7 +21,20 @@
       </div>
     </header>
 
-    <div class="banner" id="banner" role="alert" hidden></div>
+    <div class="notices">
+      <div class="banner" id="banner" role="alert" hidden></div>
+      <div class="banner notice" id="notice" role="status" hidden>
+        <span class="notice-text" id="notice-text"></span>
+        <span class="notice-actions" id="notice-actions">
+          <button class="button small" id="notice-continue" type="button">
+            Continuar otros 30 minutos
+          </button>
+          <button class="button small" id="notice-reset" type="button">
+            Reiniciar ahora
+          </button>
+        </span>
+      </div>
+    </div>
 
     <div class="layout">
       <aside class="control" id="control" aria-labelledby="h-control">

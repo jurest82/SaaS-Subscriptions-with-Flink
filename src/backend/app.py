@@ -194,6 +194,11 @@ def pause():
     return forward(lambda: generator.post('/pause'))
 
 
+@app.post('/api/extend', dependencies=[Depends(session)])
+def extend():
+    return forward(lambda: generator.post('/extend'))
+
+
 @app.post('/api/rate', dependencies=[Depends(session)])
 def rate(body: Rate):
     return forward(lambda: generator.post('/rate', {

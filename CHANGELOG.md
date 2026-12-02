@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Verifier in `src/verifier/`, a service of the platform that stores every message of `mrr_movements` in PostgreSQL and lets Verification compare the MRR of the dashboard with the sum of what was stored
 - A watchdog in the TaskManager container that restarts it when the JobManager has had no TaskManager for a minute, because a stuck JVM is not restarted by Docker
 - Quick tests by default and the slow ones, which restart the job or the platform, behind `--runslow`
+- Automatic pause of the generator: after 30 minutes running without stopping the dashboard warns, with the options to continue another 30 minutes or to restart, and the generator pauses itself 3 minutes later if nobody decides, so a generator left running does not fill the disk
+- Architecture diagram in `docs/`
 - `GET /api/verification` in the backend and a phase of "Reiniciar" that empties the stored movements
 
 ### Removed

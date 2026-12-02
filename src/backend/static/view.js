@@ -254,6 +254,39 @@
     return { good: '✓', warning: '!', critical: '✕' }[tone] || '·'
   }
 
+  function clockMinutes(totalSeconds) {
+    const seconds = Math.max(Math.round(totalSeconds), 0)
+    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+  }
+
+  function autoPause(generator) {
+    if (!generator) {
+      return null
+    }
+    const warnMinutes = Math.round(generator.warn_after_seconds / 60)
+    const pauseMinutes = Math.round(generator.pause_after_seconds / 60)
+    if (generator.state === 'paused' && generator.auto_paused) {
+      return {
+        kind: 'paused',
+        text: `El generador se pausó solo tras ${pauseMinutes} minutos corriendo sin parar, para proteger el disco. Pulsa Iniciar para seguir o Reiniciar para volver al estado inicial.`,
+      }
+    }
+    const running =
+      generator.state === 'running' &&
+      generator.run_seconds !== null &&
+      generator.run_seconds !== undefined
+    if (running && generator.run_seconds >= generator.warn_after_seconds) {
+      const left = generator.pause_after_seconds - generator.run_seconds
+      return {
+        kind: 'warning',
+        secondsLeft: left,
+        text: `El generador lleva ${warnMinutes} minutos corriendo sin parar y se pausará solo en ${clockMinutes(left)} para proteger el disco.`,
+        continueLabel: `Continuar otros ${warnMinutes} minutos`,
+      }
+    }
+    return null
+  }
+
   function trim(points, limit) {
     return points.length > limit ? points.slice(points.length - limit) : points
   }
@@ -286,6 +319,8 @@
     barChart,
     movementTotals,
     verification,
+    autoPause,
+    clockMinutes,
     icon,
     trim,
   }

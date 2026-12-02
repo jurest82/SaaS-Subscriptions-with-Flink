@@ -344,6 +344,21 @@
     }
   }
 
+  function renderNotice(state) {
+    const notice = $('notice')
+    const resetting = Boolean(state.reset && state.reset.running)
+    const info = resetting ? null : View.autoPause(state.generator)
+    notice.hidden = info === null
+    if (!info) {
+      return
+    }
+    text('notice-text', info.text)
+    $('notice-actions').hidden = info.kind !== 'warning'
+    if (info.continueLabel) {
+      text('notice-continue', info.continueLabel)
+    }
+  }
+
   function renderGenerator(state) {
     const generator = state.generator
     const resetting = state.reset && state.reset.running
@@ -632,6 +647,7 @@
     lastState = state
     renderTop(state)
     renderBanner(state)
+    renderNotice(state)
     renderGenerator(state)
     renderMetrics(state)
     renderPipeline(state)
@@ -715,6 +731,8 @@
   $('pause').addEventListener('click', () => act('/api/pause'))
   $('reset').addEventListener('click', () => act('/api/reset'))
   $('crash').addEventListener('click', () => act('/api/flink/crash'))
+  $('notice-continue').addEventListener('click', () => act('/api/extend'))
+  $('notice-reset').addEventListener('click', () => act('/api/reset'))
   document
     .querySelectorAll('.scenario')
     .forEach((button) =>

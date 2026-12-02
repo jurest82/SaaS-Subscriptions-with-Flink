@@ -149,6 +149,90 @@ test('every phase of the reset the backend reports has a Spanish text', () => {
   assert.equal(View.resetPhase({ running: false, phase: null }), null)
 })
 
+const LIMITS = { warn_after_seconds: 1800, pause_after_seconds: 1980 }
+
+test('there is no notice while the generator has run less than 30 minutes', () => {
+  assert.equal(
+    View.autoPause({ ...LIMITS, state: 'running', run_seconds: 1799 }),
+    null
+  )
+  assert.equal(
+    View.autoPause({ ...LIMITS, state: 'running', run_seconds: 0 }),
+    null
+  )
+  assert.equal(
+    View.autoPause({
+      ...LIMITS,
+      state: 'paused',
+      run_seconds: null,
+      auto_paused: false,
+    }),
+    null
+  )
+  assert.equal(View.autoPause(null), null)
+})
+
+test('after 30 minutes it warns with the time left and offers to continue', () => {
+  const warning = View.autoPause({
+    ...LIMITS,
+    state: 'running',
+    run_seconds: 1800,
+  })
+  assert.equal(warning.kind, 'warning')
+  assert.equal(warning.secondsLeft, 180)
+  assert.match(warning.text, /30 minutos corriendo sin parar/)
+  assert.match(warning.text, /se pausará solo en 3:00/)
+  assert.equal(warning.continueLabel, 'Continuar otros 30 minutos')
+
+  const later = View.autoPause({
+    ...LIMITS,
+    state: 'running',
+    run_seconds: 1900,
+  })
+  assert.match(later.text, /en 1:20/)
+})
+
+test('the warning counts down to zero and never shows a negative time', () => {
+  const last = View.autoPause({
+    ...LIMITS,
+    state: 'running',
+    run_seconds: 1979,
+  })
+  assert.match(last.text, /en 0:01/)
+  const over = View.autoPause({
+    ...LIMITS,
+    state: 'running',
+    run_seconds: 2100,
+  })
+  assert.match(over.text, /en 0:00/)
+})
+
+test('once it paused itself the notice explains it, and a manual pause does not', () => {
+  const paused = View.autoPause({
+    ...LIMITS,
+    state: 'paused',
+    run_seconds: null,
+    auto_paused: true,
+  })
+  assert.equal(paused.kind, 'paused')
+  assert.match(paused.text, /se pausó solo tras 33 minutos/)
+  assert.equal(
+    View.autoPause({
+      ...LIMITS,
+      state: 'paused',
+      run_seconds: null,
+      auto_paused: false,
+    }),
+    null
+  )
+})
+
+test('the clock shows minutes and two digits of seconds', () => {
+  assert.equal(View.clockMinutes(180), '3:00')
+  assert.equal(View.clockMinutes(65), '1:05')
+  assert.equal(View.clockMinutes(-4), '0:00')
+})
+
 test('the trim keeps the newest points', () => {
   assert.deepEqual(View.trim([1, 2, 3, 4], 2), [3, 4])
   assert.deepEqual(View.trim([1], 5), [1])

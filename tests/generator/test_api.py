@@ -48,6 +48,16 @@ def test_start_and_pause(base_url):
     assert call(base_url, 'POST', '/pause')[1]['state'] == 'paused'
 
 
+def test_extend_restarts_the_count_of_the_continuous_run(base_url):
+    call(base_url, 'POST', '/start')
+    status, body = call(base_url, 'POST', '/extend')
+    assert status == 200
+    assert body['state'] == 'running'
+    assert body['run_seconds'] < 5
+    assert body['pause_after_seconds'] > body['warn_after_seconds']
+    call(base_url, 'POST', '/pause')
+
+
 def test_the_rate_is_changed_and_validated(base_url):
     assert call(base_url, 'POST', '/rate', {
         'rate': 2500

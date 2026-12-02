@@ -25,6 +25,8 @@ def make_server(emitter, port):
                     emitter.start,
                 '/pause':
                     emitter.pause,
+                '/extend':
+                    emitter.extend,
                 '/reset':
                     emitter.reset,
                 '/rate':

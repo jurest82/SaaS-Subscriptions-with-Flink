@@ -140,15 +140,38 @@ code {
   text-decoration: underline;
 }
 
-.banner {
+.notices {
   position: sticky;
   top: 56px;
   z-index: 19;
+}
+.banner {
   padding: 9px 20px;
   background: #fff4e0;
   border-bottom: 1px solid #f0cf94;
   color: var(--warning-ink);
   font-weight: 550;
+}
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  background: #eef3fb;
+  border-bottom-color: #c9d8f0;
+  color: var(--accent);
+}
+.notice[hidden] {
+  display: none;
+}
+.notice-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+.button.small {
+  min-height: 30px;
+  padding: 4px 12px;
+  font-size: 13px;
 }
 .banner[data-tone='critical'] {
   background: #fdecec;

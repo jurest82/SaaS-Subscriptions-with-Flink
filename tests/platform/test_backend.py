@@ -172,6 +172,10 @@ def test_the_controls_reach_the_generator_and_a_bad_request_is_refused(client):
     assert (status, generator['rate']) == (200, 100)
     try:
         assert client.call('POST', '/api/start')[1]['state'] == 'running'
+        status, extended = client.call('POST', '/api/extend')
+        assert (status, extended['state']) == (200, 'running')
+        assert extended['run_seconds'] < 30
+        assert extended['pause_after_seconds'] > extended['warn_after_seconds']
         status, generator = client.call('POST',
                                         '/api/scenario/churn-spike-mexico')
         assert status == 200

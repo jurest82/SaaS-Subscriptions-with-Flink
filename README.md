@@ -37,6 +37,7 @@ The `topics-init` service creates the Kafka topics and PostgreSQL loads the plan
 - **`.envs/`**: the environment files with the credentials, which Git ignores. Each one has an `.example` file.
 - **`infrastructure/`**: the Docker Compose file of the platform, its Docker images, the deployment and capacity scripts, and the Serverless Framework stacks: the virtual machine in AWS and the cost budget.
 - **`src/`**: the source code. `src/contracts/` has the data contracts, `src/db/` has the PostgreSQL schema and seed, `src/generator/` is the event generator, `src/flink_job/` is the Flink job, `src/verifier/` is the verifier, `src/backend/` is the backend (with the web interface in `src/backend/static/`) and `src/common/` has the code shared by the components.
+- **`docs/`**: the architecture diagram.
 - **`tests/`**: the unit and integration tests.
 - **`DECISIONES.md`**: the design decisions of the project.
 
