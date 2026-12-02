@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Event generator in `src/generator/`, a service of the platform with an HTTP control API: coherent events, duplicates, late events, the churn spike in Mexico and the upgrade campaign in Colombia, and the 100,000 initial customers
 - Flink job in `src/flink_job/`, submitted by the `flink-job` service of the platform, which brings it back if it stops: it discards duplicates, keeps the previous plan of every customer, orders and corrects late events, applies the price in force at the time of each event and writes `membership_events_enriched` and `mrr_movements` with exactly-once Kafka transactions, with its state in RocksDB
 - Trigger in PostgreSQL that moves `updated_at` when a plan changes
+- The seven metrics in the Flink job (MRR in total, by country and by plan, active customers, ARPA, movements in windows of 10 seconds, NRR, customer churn and Quick Ratio), written every 500 milliseconds as rows to the topic `metrics`, with the counters of events received and duplicates discarded
 
 ### Removed
 

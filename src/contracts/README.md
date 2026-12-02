@@ -41,6 +41,32 @@ The seven fields of `MembershipEvent`, plus:
 
 The movement type follows the event type: `purchase` is `new`, `upgrade` is `expansion`, `downgrade` is `contraction` and `churn` is `churn`.
 
+### `Metric` (topic `metrics`)
+
+One row per metric and dimension, with no key, in a single partition. The job writes a snapshot every 500 ms: all its rows share `emitted_at` and the last one is `snapshot_end`, because the rows of a snapshot can reach the topic in two transactions, so a consumer uses the latest snapshot that ended.
+
+| Field          | Type                        | Description                                            |
+| -------------- | --------------------------- | ------------------------------------------------------ |
+| `metric`       | `string`                    | The name of the metric, see below                      |
+| `dimension`    | `string`                    | `total`, a country, a plan or a movement type          |
+| `window_start` | `long` (`timestamp-millis`) | Start of the 10-second window. Only in `movement` rows |
+| `value`        | `decimal(24,6)`             | Value of the metric                                    |
+| `emitted_at`   | `long` (`timestamp-millis`) | Time of the snapshot                                   |
+
+| Metric                                    | Dimensions                                 | Value                                                                                |
+| ----------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------ |
+| `mrr_total`, `mrr_country`, `mrr_plan`    | `total`, `MX`, `CO`, `DO`, the 4 plans     | MRR in USD of the active customers                                                   |
+| `active_customers`                        | `total`, `MX`, `CO`, `DO`                  | Customers with a plan                                                                |
+| `arpa`                                    | `total`                                    | MRR divided by the active customers (no row without customers)                       |
+| `nrr`                                     | `total`                                    | Current MRR of the customers of the initial base divided by the MRR of that base     |
+| `customer_churn`                          | `total`                                    | Customers of the initial base that are not active divided by 100,000                 |
+| `quick_ratio`                             | `total`                                    | (new + expansion) divided by (contraction + churn), cumulative (no row without them) |
+| `movement`                                | `new`, `expansion`, `contraction`, `churn` | MRR delta in the window of the `event_time`, for the last 6 windows                  |
+| `events_received`, `duplicates_discarded` | `total`                                    | Cumulative counters, duplicates included in the first                                |
+| `initial_customers`, `initial_mrr`        | `total`                                    | Customers of the initial base loaded so far and their MRR (the baseline)             |
+
+The MRR of the current state does not depend on the order of arrival: it is adjusted with the difference between what a customer contributed before and after each event, and a late event or a correction does not change it unless it is the latest event of the customer. The movements add the delta of every message of `mrr_movements`, corrections included, so the MRR of the metrics equals `initial_mrr` plus the sum of the stored movements.
+
 ## PostgreSQL
 
 The tables are in [`../db/schema.sql`](../db/schema.sql). The seed, [`../db/seed.sql`](../db/seed.sql), replaces the content of both tables, so running it again restores the initial prices and rates.
