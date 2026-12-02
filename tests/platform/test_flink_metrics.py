@@ -20,7 +20,7 @@ from flink_job.buckets import BUCKETS, bucket_of
 METRICS = 'metrics'
 WAIT_SECONDS = 60
 LATENCY_BUDGET_SECONDS = 5
-DERIVED = {'arpa', 'nrr', 'quick_ratio'}
+DERIVED = {'arpa', 'nrr', 'quick_ratio', 'newest_event_time'}
 ZERO = Decimal('0')
 RECEIVED = ('events_received', 'total', None)
 RUN_ID = uuid.uuid4().hex[:4]
@@ -109,7 +109,9 @@ def test_a_customer_moves_the_state_metrics_step_by_step(registry, snapshots):
         ('mrr_plan', 'pyme'): 25,
         ('active_customers', 'total'): 1,
         ('active_customers', 'MX'): 1,
-        ('events_received', 'total'): 1
+        ('events_received', 'total'): 1,
+        ('enriched_emitted', 'total'): 1,
+        ('movements_emitted', 'total'): 1
     }
 
     send(registry, [make_event(customer, 'upgrade', 'pro', seconds_ago=2)])
@@ -119,7 +121,9 @@ def test_a_customer_moves_the_state_metrics_step_by_step(registry, snapshots):
         ('mrr_country', 'MX'): 25,
         ('mrr_plan', 'pyme'): -25,
         ('mrr_plan', 'pro'): 50,
-        ('events_received', 'total'): 1
+        ('events_received', 'total'): 1,
+        ('enriched_emitted', 'total'): 1,
+        ('movements_emitted', 'total'): 1
     }
 
     send(registry, [make_event(customer, 'churn', None, seconds_ago=1)])
@@ -130,7 +134,9 @@ def test_a_customer_moves_the_state_metrics_step_by_step(registry, snapshots):
         ('mrr_plan', 'pro'): -50,
         ('active_customers', 'total'): -1,
         ('active_customers', 'MX'): -1,
-        ('events_received', 'total'): 1
+        ('events_received', 'total'): 1,
+        ('enriched_emitted', 'total'): 1,
+        ('movements_emitted', 'total'): 1
     }
 
 
@@ -154,7 +160,9 @@ def test_every_bucket_of_customers_reaches_the_metrics(registry, snapshots):
         ('mrr_plan', 'pyme'): 25 * BUCKETS,
         ('active_customers', 'total'): BUCKETS,
         ('active_customers', 'MX'): BUCKETS,
-        ('events_received', 'total'): BUCKETS
+        ('events_received', 'total'): BUCKETS,
+        ('enriched_emitted', 'total'): BUCKETS,
+        ('movements_emitted', 'total'): BUCKETS
     }
 
 
@@ -173,7 +181,9 @@ def test_a_repeated_event_is_counted_as_discarded_and_adds_no_mrr(
         ('active_customers', 'total'): 1,
         ('active_customers', 'MX'): 1,
         ('events_received', 'total'): 2,
-        ('duplicates_discarded', 'total'): 1
+        ('duplicates_discarded', 'total'): 1,
+        ('enriched_emitted', 'total'): 1,
+        ('movements_emitted', 'total'): 1
     }
 
 

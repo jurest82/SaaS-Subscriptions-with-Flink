@@ -12,9 +12,10 @@ COUNTRIES = ('MX', 'CO', 'DO')
 PLANS = ('emprendedor', 'pyme', 'pro', 'plus')
 MOVEMENTS = ('new', 'expansion', 'contraction', 'churn')
 
-Delta = namedtuple(
-    'Delta',
-    ['received', 'duplicate', 'before', 'after', 'base_mrr', 'movements'])
+Delta = namedtuple('Delta', [
+    'received', 'duplicate', 'before', 'after', 'base_mrr', 'movements',
+    'enriched', 'event_time'
+])
 
 
 def contribution(timeline):
@@ -25,9 +26,13 @@ def contribution(timeline):
             snapshot.plan_id is not None, timeline.initial)
 
 
+def milliseconds(moment):
+    return (moment - EPOCH) // timedelta(milliseconds=1)
+
+
 def window_start(event_time):
-    milliseconds = (event_time - EPOCH) // timedelta(milliseconds=1)
-    return milliseconds - milliseconds % WINDOW_MS
+    start = milliseconds(event_time)
+    return start - start % WINDOW_MS
 
 
 class Metrics:
@@ -47,6 +52,9 @@ class Metrics:
         self.windows = {}
         self.events_received = 0
         self.duplicates_discarded = 0
+        self.enriched_emitted = 0
+        self.movements_emitted = 0
+        self.newest_event_ms = 0
         self.armed_for = 0
         self.last_emit = 0
 
@@ -56,6 +64,11 @@ class Metrics:
             self.duplicates_discarded += bool(delta.duplicate)
         self._apply(delta.before, -1)
         self._apply(delta.after, 1)
+        self.enriched_emitted += delta.enriched
+        self.movements_emitted += len(delta.movements)
+        if delta.event_time is not None:
+            self.newest_event_ms = max(self.newest_event_ms,
+                                       milliseconds(delta.event_time))
         if delta.base_mrr is not None:
             self.initial_mrr += delta.base_mrr
             self.initial_customers += 1
@@ -85,13 +98,20 @@ class Metrics:
         if quick_ratio is not None:
             rows.append(('quick_ratio', 'total', None, quick_ratio))
         rows += self._movement_rows()
-        rows += [('events_received', 'total', None,
-                  Decimal(self.events_received)),
-                 ('duplicates_discarded', 'total', None,
-                  Decimal(self.duplicates_discarded)),
-                 ('initial_customers', 'total', None,
-                  Decimal(self.initial_customers)),
-                 ('initial_mrr', 'total', None, self.initial_mrr)]
+        rows += [
+            ('events_received', 'total', None, Decimal(self.events_received)),
+            ('duplicates_discarded', 'total', None,
+             Decimal(self.duplicates_discarded)),
+            ('initial_customers', 'total', None,
+             Decimal(self.initial_customers)),
+            ('initial_mrr', 'total', None, self.initial_mrr),
+            ('enriched_emitted', 'total', None, Decimal(self.enriched_emitted)),
+            ('movements_emitted', 'total', None,
+             Decimal(self.movements_emitted))
+        ]
+        if self.newest_event_ms:
+            rows.append(('newest_event_time', 'total', None,
+                         Decimal(self.newest_event_ms) / 1000))
         return rows
 
     def _apply(self, item, sign):
@@ -154,7 +174,7 @@ def event_delta(timeline, event, quote):
     before = contribution(timeline)
     emissions, duplicate = timeline.add(event, quote)
     delta = Delta(True, duplicate, before, contribution(timeline), None,
-                  movements_of(emissions))
+                  movements_of(emissions), len(emissions), event['event_time'])
     return emissions, delta
 
 
@@ -164,7 +184,7 @@ def initial_delta(timeline, plan_id, country, quote):
     emissions = timeline.set_initial(plan_id, quote, country)
     delta = Delta(False, False, before, contribution(timeline),
                   None if known else timeline.base.mrr_usd,
-                  movements_of(emissions))
+                  movements_of(emissions), len(emissions), None)
     return emissions, delta
 
 

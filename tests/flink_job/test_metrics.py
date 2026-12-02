@@ -269,3 +269,33 @@ def test_the_rows_have_the_expected_names_and_six_windows_of_four_types():
             for d, _ in movements} == set(MOVEMENTS)
     assert len({w
                 for _, w in movements}) == 6
+
+
+def test_the_output_counters_and_the_newest_event_time_follow_the_emissions():
+    bucket = Bucket()
+    bucket.initial('C000001', 'emprendedor', 'MX')
+    emissions = []
+    emissions += bucket.event(make_event(2, 'upgrade', 'pro', 20))
+    emissions += bucket.event(make_event(1, 'upgrade', 'pyme', 10))
+    emissions += bucket.event(make_event(3, 'upgrade', 'pro', 20))
+    rows = bucket.rows()
+
+    assert row(rows, 'enriched_emitted') == len(emissions) == 4
+    assert row(rows, 'movements_emitted') == 4
+    newest = (START + timedelta(seconds=20)).timestamp()
+    assert row(rows, 'newest_event_time') == Decimal(str(newest))
+
+
+def test_a_duplicate_adds_no_output_and_does_not_move_the_newest_event_time():
+    bucket = Bucket()
+    bucket.initial('C000001', 'pyme', 'MX')
+    event = make_event(1, 'upgrade', 'pro', 5)
+    bucket.event(event)
+    before = bucket.rows()
+
+    bucket.event(event)
+    after = bucket.rows()
+
+    assert row(after, 'enriched_emitted') == row(before, 'enriched_emitted')
+    assert row(after, 'events_received') == 2
+    assert row(after, 'newest_event_time') == row(before, 'newest_event_time')

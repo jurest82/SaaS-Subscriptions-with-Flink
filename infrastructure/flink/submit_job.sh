@@ -9,6 +9,10 @@ until curl -fsS "$REST/overview" > /dev/null; do
     sleep 2
 done
 
+while [ -e "$CHECKPOINTS/.reset" ]; do
+    sleep 1
+done
+
 job_state() {
     curl -fsS "$REST/jobs/overview" | python3 -c "
 import json, sys
