@@ -98,7 +98,7 @@ def test_folding_old_messages_keeps_the_sum_and_the_count(store):
          row(0, 2, '1.25')], {
              0: 3
          })
-    before = store.summary()
+    before = store.exact_summary()
     with psycopg.connect(DATABASE_URL, autocommit=True) as connection:
         connection.execute(
             f"UPDATE {store.movements} SET received_at = now() - interval "
@@ -106,11 +106,48 @@ def test_folding_old_messages_keeps_the_sum_and_the_count(store):
 
     store.fold(keep_seconds=3600)
 
+    assert store.exact_summary() == before
     assert store.summary() == before
     with psycopg.connect(DATABASE_URL) as connection:
         left = connection.execute(
             f'SELECT count(*) FROM {store.movements}').fetchone()[0]
     assert left == 1
+
+
+def test_the_running_totals_match_the_exact_sum_whatever_was_inserted(store):
+    store.insert_batch(
+        [row(0, 0, '4.00'), row(1, 0, '-1.50')], {
+            0: 1,
+            1: 1
+        })
+    store.insert_batch([row(0, 0, '4.00'), row(0, 1, '2.25')], {
+        0: 2
+    })
+    store.insert_batch([row(1, 1, '-0.75')], {
+        1: 2
+    })
+
+    assert store.summary() == store.exact_summary() == {
+        'rows': 4,
+        'sum': '4.00'
+    }
+
+
+def test_an_existing_table_without_running_totals_is_migrated(store):
+    store.insert_batch(
+        [row(0, 0, '10.00'), row(0, 1, '5.50')], {
+            0: 2
+        })
+    with psycopg.connect(DATABASE_URL, autocommit=True) as connection:
+        connection.execute(f'UPDATE {store.totals} SET all_rows = 0, '
+                           'all_sum = 0')
+
+    store.ensure_schema()
+
+    assert store.summary() == {
+        'rows': 2,
+        'sum': '15.50'
+    }
 
 
 def test_messages_stored_after_a_fold_are_added_to_the_subtotal(store):

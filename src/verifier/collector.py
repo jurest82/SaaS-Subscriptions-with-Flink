@@ -1,3 +1,4 @@
+import logging
 import threading
 import time
 
@@ -11,6 +12,8 @@ BATCH_ROWS = 2000
 BATCH_SECONDS = 0.2
 POLL_SECONDS = 0.1
 PARTITIONS = 3
+RETRY_SECONDS = 2
+LOGGER = logging.getLogger('verifier')
 
 
 def to_row(message, value):
@@ -69,6 +72,10 @@ class Collector(threading.Thread):
             try:
                 while not (self.stopping.is_set() or self.reopen.is_set()):
                     self.step(consumer)
+            except Exception:  # pylint: disable=broad-exception-caught
+                LOGGER.exception('The collector failed, reading again from '
+                                 'the saved offsets')
+                self.stopping.wait(RETRY_SECONDS)
             finally:
                 consumer.close()
 

@@ -120,12 +120,14 @@ def lag_seconds(lag_events, events_per_second):
     return round(lag_events / events_per_second, 2)
 
 
-def verification_view(rows, summary, generator_state):
+def verification_view(rows, summary, generator_state, lag_events):
     """The three amounts of Verification, as exact decimals in strings.
     `rows` are the rows of the latest snapshot of the metrics and `summary`
     is what the verifier stored. The comparison only means something when
-    the generator is paused and the verifier has stored every message that
-    Flink says it wrote."""
+    the generator is paused, Flink has processed everything it was sent (no
+    lag) and the verifier has stored every message that Flink says it wrote.
+    Flink publishes the metrics a little before it commits the messages, so
+    the pause alone is not enough."""
     if rows is None or summary is None:
         return None
     dashboard = rows.get(('mrr_total', 'total', None))
@@ -136,10 +138,12 @@ def verification_view(rows, summary, generator_state):
     stored = initial + Decimal(summary['sum'])
     caught_up = summary['rows'] == int(emitted)
     generator_paused = generator_state == 'paused'
+    drained = lag_events == 0
     return {
-        'paused': generator_paused and caught_up,
+        'paused': generator_paused and drained and caught_up,
         'generator_paused': generator_paused,
         'caught_up': caught_up,
+        'flink_lag_events': lag_events,
         'dashboard_mrr': str(dashboard),
         'stored_mrr': str(stored),
         'difference': str(dashboard - stored),

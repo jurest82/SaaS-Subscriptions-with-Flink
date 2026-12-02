@@ -179,11 +179,16 @@ def verification_rows(mrr_total='4625010.50', initial='4625000', emitted=3):
                      ('movements_emitted', 'total', None, emitted)])['rows']
 
 
+def stored(rows, total):
+    return {
+        'rows': rows,
+        'sum': total
+    }
+
+
 def test_verification_compares_the_dashboard_with_the_stored_total():
-    view = verification_view(verification_rows(), {
-        'rows': 3,
-        'sum': '10.50'
-    }, 'paused')
+    view = verification_view(verification_rows(), stored(3, '10.50'), 'paused',
+                             0)
 
     assert view['dashboard_mrr'] == '4625010.50'
     assert view['stored_mrr'] == '4625010.50'
@@ -193,10 +198,8 @@ def test_verification_compares_the_dashboard_with_the_stored_total():
 
 
 def test_verification_shows_the_difference_when_the_amounts_do_not_match():
-    view = verification_view(verification_rows(), {
-        'rows': 3,
-        'sum': '10.00'
-    }, 'paused')
+    view = verification_view(verification_rows(), stored(3, '10.00'), 'paused',
+                             0)
 
     assert Decimal(view['difference']) == Decimal('0.50')
 
@@ -204,10 +207,7 @@ def test_verification_shows_the_difference_when_the_amounts_do_not_match():
 def test_the_difference_is_exact_where_a_float_would_not_be():
     rows = verification_rows(mrr_total='4625000.30', emitted=2)
 
-    view = verification_view(rows, {
-        'rows': 2,
-        'sum': '0.30'
-    }, 'paused')
+    view = verification_view(rows, stored(2, '0.30'), 'paused', 0)
 
     assert view['difference'] == '0.00'
 
@@ -215,27 +215,27 @@ def test_the_difference_is_exact_where_a_float_would_not_be():
 def test_it_is_not_paused_while_the_generator_runs_or_the_verifier_is_behind():
     rows = verification_rows(emitted=10)
 
-    running = verification_view(rows, {
-        'rows': 10,
-        'sum': '1'
-    }, 'running')
-    behind = verification_view(rows, {
-        'rows': 7,
-        'sum': '1'
-    }, 'paused')
+    running = verification_view(rows, stored(10, '1'), 'running', 0)
+    behind = verification_view(rows, stored(7, '1'), 'paused', 0)
 
     assert running['paused'] is False and running['caught_up'] is True
     assert behind['paused'] is False and behind['generator_paused'] is True
     assert behind['caught_up'] is False
 
 
+def test_it_is_not_paused_while_flink_still_has_events_to_process():
+    rows = verification_rows(emitted=10)
+
+    draining = verification_view(rows, stored(10, '1'), 'paused', 4200)
+    unknown = verification_view(rows, stored(10, '1'), 'paused', None)
+
+    assert draining['paused'] is False
+    assert draining['caught_up'] is True
+    assert draining['flink_lag_events'] == 4200
+    assert unknown['paused'] is False
+
+
 def test_there_is_no_verification_before_the_first_snapshot_or_summary():
-    assert verification_view(None, {
-        'rows': 0,
-        'sum': '0'
-    }, 'paused') is None
-    assert verification_view(verification_rows(), None, 'paused') is None
-    assert verification_view({}, {
-        'rows': 0,
-        'sum': '0'
-    }, 'paused') is None
+    assert verification_view(None, stored(0, '0'), 'paused', 0) is None
+    assert verification_view(verification_rows(), None, 'paused', 0) is None
+    assert verification_view({}, stored(0, '0'), 'paused', 0) is None

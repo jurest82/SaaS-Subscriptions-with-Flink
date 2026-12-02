@@ -236,7 +236,7 @@
         ready: false,
         tone: 'warning',
         label: data.generator_paused
-          ? `Esperando al verificador: ${count(data.stored_rows)} de ${count(
+          ? `Esperando a Flink y al verificador: ${count(data.stored_rows)} de ${count(
               data.emitted_rows
             )} mensajes guardados`
           : 'Pausa el generador para comparar',

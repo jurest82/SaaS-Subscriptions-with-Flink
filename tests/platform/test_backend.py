@@ -250,6 +250,20 @@ def verification(client):
     return body if status == 200 else None
 
 
+def settled_verification(client, timeout=180):
+    """The verification once it applies, and still the same two seconds
+    later: the generator is paused and Flink and the verifier are up to
+    date."""
+    wait_for('The verification did not settle', lambda:
+             (verification(client) or {}).get('paused'), timeout)
+    time.sleep(2)
+    return wait_for(
+        'The verification did not stay settled', lambda:
+        (verification(client) or {}).get('paused') and verification(client),
+        timeout)
+
+
+@pytest.mark.slow
 def test_the_backend_brings_the_job_down_and_it_comes_back_by_itself(client):
     wait_for('The job is not settled', lambda: settled(client), 120)
     time.sleep(3)
@@ -271,10 +285,11 @@ def test_the_backend_brings_the_job_down_and_it_comes_back_by_itself(client):
     assert after['mrr_total'] == before['mrr_total']
 
 
+@pytest.mark.slow
 def test_verification_is_zero_after_a_pause_even_with_a_flink_failure(client):
     reset_and_wait(client)
-    start = verification(client)
-    assert (start['stored_rows'], start['paused']) == (0, True)
+    start = settled_verification(client)
+    assert start['stored_rows'] == 0
     assert Decimal(start['difference']) == 0
 
     assert client.call('POST', '/api/rate', {
@@ -294,16 +309,14 @@ def test_verification_is_zero_after_a_pause_even_with_a_flink_failure(client):
     finally:
         client.call('POST', '/api/pause')
 
-    final = wait_for('The verification did not settle', lambda:
-                     (verification(client) or {}).get('paused'), 120)
-    assert final is True
-    result = verification(client)
+    result = settled_verification(client)
     assert Decimal(result['difference']) == 0
     assert result['stored_rows'] == result['emitted_rows'] > 5000
     assert Decimal(result['stored_mrr']) != Decimal(INITIAL_MRR)
     assert Decimal(result['stored_mrr']) == Decimal(result['dashboard_mrr'])
 
 
+@pytest.mark.slow
 def test_reset_leaves_the_exact_initial_state(client):
     wait_for('The job is not settled', lambda: settled(client), 120)
     client.call('POST', '/api/rate', {
@@ -358,7 +371,7 @@ def test_reset_leaves_the_exact_initial_state(client):
     assert prices[('pro', 'MX')] == 1000.0
     assert sum(end_offsets('membership_events').values()) == 0
     assert sum(end_offsets('customers_initial').values()) == 100000
-    emptied = verification(client)
-    assert (emptied['stored_rows'], emptied['paused']) == (0, True)
+    emptied = settled_verification(client)
+    assert emptied['stored_rows'] == 0
     assert Decimal(emptied['difference']) == 0
     assert Decimal(emptied['stored_mrr']) == Decimal(INITIAL_MRR)

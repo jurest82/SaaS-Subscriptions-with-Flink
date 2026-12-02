@@ -62,8 +62,9 @@ class VerifierClient:
     def __init__(self, url):
         self.url = url
 
-    def summary(self):
-        return call('GET', f'{self.url}/summary')
+    def summary(self, exact=False):
+        suffix = '?exact=1' if exact else ''
+        return call('GET', f'{self.url}/summary{suffix}', timeout=30)
 
     def post(self, path):
         return call('POST', f'{self.url}{path}', timeout=60)

@@ -8,7 +8,7 @@ from verifier.collector import Collector, real_consumer, real_decoder
 from verifier.store import Store
 
 FOLD_EVERY_SECONDS = 60
-KEEP_SECONDS = 3600
+KEEP_SECONDS = 600
 
 
 def main():

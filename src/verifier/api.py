@@ -1,22 +1,25 @@
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
 
 from common.http_json import send_json
 
-SUMMARY_SECONDS = 1.0
+CACHE_SECONDS = {
+    'fast': 1.0,
+    'exact': 2.0
+}
 
 
 def make_server(store, collector, port, clock=time.monotonic):
-    cache = {
-        'at': -SUMMARY_SECONDS,
-        'value': None
-    }
+    cache = {}
 
-    def summary():
-        if cache['value'] is None or clock() - cache['at'] >= SUMMARY_SECONDS:
-            cache['value'] = store.summary()
-            cache['at'] = clock()
-        return cache['value']
+    def summary(kind):
+        entry = cache.get(kind)
+        if entry is None or clock() - entry[0] >= CACHE_SECONDS[kind]:
+            value = store.exact_summary() if kind == 'exact' else store.summary(
+            )
+            entry = cache[kind] = (clock(), value)
+        return entry[1]
 
     class Handler(BaseHTTPRequestHandler):
 
@@ -24,24 +27,23 @@ def make_server(store, collector, port, clock=time.monotonic):
             pass
 
         def do_GET(self):  # pylint: disable=invalid-name
-            if self.path == '/summary':
-                self._send(200, summary())
+            url = urlparse(self.path)
+            if url.path == '/summary':
+                exact = parse_qs(url.query).get('exact') == ['1']
+                send_json(self, 200, summary('exact' if exact else 'fast'))
             else:
-                self._send(404, {
+                send_json(self, 404, {
                     'error': 'not found'
                 })
 
         def do_POST(self):  # pylint: disable=invalid-name
             if self.path == '/reset':
                 collector.restart(clear=True)
-                cache['value'] = None
-                self._send(200, store.summary())
+                cache.clear()
+                send_json(self, 200, store.summary())
             else:
-                self._send(404, {
+                send_json(self, 404, {
                     'error': 'not found'
                 })
-
-        def _send(self, status, body):
-            send_json(self, status, body)
 
     return ThreadingHTTPServer(('0.0.0.0', port), Handler)

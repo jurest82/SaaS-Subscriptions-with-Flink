@@ -155,12 +155,14 @@ def history():
 
 @app.get('/api/verification', dependencies=[Depends(session)])
 def verification():
-    summary = forward(verifier.summary)
     with live.lock:
         latest = live.latest
         generator_state = (live.generator or {}).get('state')
+        lag_events = live.flink.get('lag_events')
+    summary = forward(
+        lambda: verifier.summary(exact=generator_state == 'paused'))
     view = verification_view(latest['rows'] if latest else None, summary,
-                             generator_state)
+                             generator_state, lag_events)
     if view is None:
         raise HTTPException(status_code=503, detail='there are no metrics yet')
     return view
