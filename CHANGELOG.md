@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Automatic pause of the generator: after 30 minutes running without stopping the dashboard warns, with the options to continue another 30 minutes or to restart, and the generator pauses itself 3 minutes later if nobody decides, so a generator left running does not fill the disk
 - Architecture diagram in `docs/`
 - `GET /api/verification` in the backend and a phase of "Reiniciar" that empties the stored movements
+- Launch Template in the `platform` stack with the root volume of the instance (200 GB gp3, 3,000 IOPS and 500 MiB/s)
 
 ### Removed
 
