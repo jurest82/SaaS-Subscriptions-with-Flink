@@ -173,8 +173,8 @@ services:
     environment:
       FLINK_PROPERTIES: |
         jobmanager.rpc.address: flink-jobmanager
-        taskmanager.numberOfTaskSlots: 3
-        taskmanager.memory.process.size: 3g
+        taskmanager.numberOfTaskSlots: 6
+        taskmanager.memory.process.size: 4g
         taskmanager.memory.task.off-heap.size: 512m
         taskmanager.jvm-exit-on-oom: true
         execution.checkpointing.dir: file:///opt/flink/checkpoints
