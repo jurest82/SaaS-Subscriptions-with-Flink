@@ -41,6 +41,9 @@ class World:
     def post(self, path):
         self.note(f'generator {path}')
 
+    def verifier_post(self, path):
+        self.note(f'verifier {path}')
+
     def cancel_all(self):
         self.note('flink cancel')
         self.jobs = 0
@@ -61,12 +64,19 @@ class World:
         return True
 
 
+class Verifier:
+
+    def __init__(self, world):
+        self.post = world.verifier_post
+
+
 def build(tmp_path, **options):
     world = World(tmp_path, **options)
     world.reset = Reset(world,
                         world,
                         world,
                         world,
+                        Verifier(world),
                         tmp_path,
                         world.ready,
                         sleep=world.time.sleep,
@@ -84,11 +94,13 @@ def test_the_steps_happen_in_order_and_the_marker_covers_the_cleaning(tmp_path):
         ('flink cancel', True),
         ('kafka clear', True),
         ('database seed', True),
+        ('verifier /reset', True),
         ('generator /reset', True),
         ('ready', False),
     ]
     assert world.phases == [
-        PHASES[0], PHASES[1], PHASES[2], PHASES[3], PHASES[4], PHASES[5]
+        PHASES[0], PHASES[1], PHASES[2], PHASES[3], PHASES[4], PHASES[5],
+        PHASES[6]
     ]
     status = world.reset.snapshot()
     assert not status['running'] and status['error'] is None

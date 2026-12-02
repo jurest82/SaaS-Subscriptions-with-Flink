@@ -4,6 +4,7 @@ import os
 import time
 from decimal import Decimal
 from http.cookiejar import CookieJar
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import (HTTPCookieProcessor, HTTPRedirectHandler, Request,
                             build_opener)
@@ -15,8 +16,26 @@ from test_flink_job import (JOB_WAIT_SECONDS, make_event, new_customer,
                             offsets_now, outputs, running_job, send, wait_for)
 
 BACKEND_URL = os.environ.get('BACKEND_URL', 'http://backend:8080')
-USER = os.environ.get('APP_USER', 'demo')
-PASSWORD = os.environ.get('APP_PASSWORD', 'demo')
+APP_ENV = Path(__file__).resolve().parents[2] / '.envs' / 'app.env'
+
+
+def credentials():
+    """The user and the password of the backend: the environment, then
+    `.envs/app.env`, which the backend container reads too, then the demo."""
+    values = {
+        'APP_USER': 'demo',
+        'APP_PASSWORD': 'demo'
+    }
+    if APP_ENV.exists():
+        for line in APP_ENV.read_text(encoding='utf-8').splitlines():
+            key, _, value = line.partition('=')
+            if key in values and value:
+                values[key] = value
+    return (os.environ.get('APP_USER', values['APP_USER']),
+            os.environ.get('APP_PASSWORD', values['APP_PASSWORD']))
+
+
+USER, PASSWORD = credentials()
 RESET_WAIT_SECONDS = 300
 INITIAL_MRR = 4625000.0
 
@@ -98,6 +117,23 @@ def test_the_pages_redirect_to_the_login_when_there_is_no_session():
                                timeout=10) as page:
         assert page.status == 200
         assert b'password' in page.read()
+
+
+def test_the_dashboard_is_served_with_its_four_sections_and_its_files(client):
+    with client.opener.open(Request(BACKEND_URL + '/'), timeout=10) as page:
+        html = page.read().decode('utf-8')
+    for section in ('id="control"', 'id="pipeline"', 'id="metrics"',
+                    'id="verification"'):
+        assert section in html
+    for path, kind in (('/static/app.js', 'javascript'), ('/static/view.js',
+                                                          'javascript'),
+                       ('/static/app.css',
+                        'css'), ('/static/vendor/chart.umd.js', 'javascript')):
+        with client.opener.open(Request(BACKEND_URL + path),
+                                timeout=10) as asset:
+            assert asset.status == 200
+            assert kind in asset.headers['Content-Type']
+            assert len(asset.read()) > 1000
 
 
 def test_the_stream_sends_the_state_with_the_seven_metrics(client):
@@ -198,6 +234,22 @@ def settled(client):
             state['age_seconds'] < 3 and state['flink']['lag_events'] == 0)
 
 
+def reset_and_wait(client):
+    status, first = client.call('POST', '/api/reset')
+    assert (status, first['running']) == (202, True)
+    wait_for('The reset did not finish',
+             lambda: not client.state()['reset']['running'], RESET_WAIT_SECONDS)
+    assert client.state()['reset']['error'] is None
+    wait_for('The metrics are the initial ones',
+             lambda: client.state()['metrics']['initial_customers'] == 100000,
+             60)
+
+
+def verification(client):
+    status, body = client.call('GET', '/api/verification')
+    return body if status == 200 else None
+
+
 def test_the_backend_brings_the_job_down_and_it_comes_back_by_itself(client):
     wait_for('The job is not settled', lambda: settled(client), 120)
     time.sleep(3)
@@ -217,6 +269,39 @@ def test_the_backend_brings_the_job_down_and_it_comes_back_by_itself(client):
     after = client.state()['metrics']
     assert after['events_received'] >= before['events_received']
     assert after['mrr_total'] == before['mrr_total']
+
+
+def test_verification_is_zero_after_a_pause_even_with_a_flink_failure(client):
+    reset_and_wait(client)
+    start = verification(client)
+    assert (start['stored_rows'], start['paused']) == (0, True)
+    assert Decimal(start['difference']) == 0
+
+    assert client.call('POST', '/api/rate', {
+        'rate': 1000
+    })[0] == 200
+    assert client.call('POST', '/api/start')[0] == 200
+    try:
+        time.sleep(5)
+        assert client.call('POST', '/api/flink/crash')[1]['cancelled'] == 1
+        wait_for(
+            'The job did not come back', lambda: client.state()['flink'][
+                'state'] == 'RUNNING' and client.state()['age_seconds'] < 3,
+            JOB_WAIT_SECONDS)
+        time.sleep(8)
+        running = verification(client)
+        assert running['paused'] is False
+    finally:
+        client.call('POST', '/api/pause')
+
+    final = wait_for('The verification did not settle', lambda:
+                     (verification(client) or {}).get('paused'), 120)
+    assert final is True
+    result = verification(client)
+    assert Decimal(result['difference']) == 0
+    assert result['stored_rows'] == result['emitted_rows'] > 5000
+    assert Decimal(result['stored_mrr']) != Decimal(INITIAL_MRR)
+    assert Decimal(result['stored_mrr']) == Decimal(result['dashboard_mrr'])
 
 
 def test_reset_leaves_the_exact_initial_state(client):
@@ -273,3 +358,7 @@ def test_reset_leaves_the_exact_initial_state(client):
     assert prices[('pro', 'MX')] == 1000.0
     assert sum(end_offsets('membership_events').values()) == 0
     assert sum(end_offsets('customers_initial').values()) == 100000
+    emptied = verification(client)
+    assert (emptied['stored_rows'], emptied['paused']) == (0, True)
+    assert Decimal(emptied['difference']) == 0
+    assert Decimal(emptied['stored_mrr']) == Decimal(INITIAL_MRR)

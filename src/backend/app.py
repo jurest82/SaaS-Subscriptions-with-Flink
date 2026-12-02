@@ -9,14 +9,16 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import (FileResponse, RedirectResponse,
                                StreamingResponse)
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.auth import (SESSION_SECONDS, check_credentials, new_secret, sign,
                           verify)
 from backend.clients import (ApiError, Database, FlinkClient, GeneratorClient,
-                             KafkaOps)
+                             KafkaOps, VerifierClient)
 from backend.live import Live, MetricsReader, Poller
 from backend.reset import Reset
+from backend.snapshots import verification_view
 from backend.validation import validate_price
 
 LOGGER = logging.getLogger('backend')
@@ -32,13 +34,15 @@ DATABASE_URL = os.environ.get('DATABASE_URL',
                               'postgresql://saas:saas@postgres:5432/saas')
 FLINK_REST = os.environ.get('FLINK_REST_URL', 'http://flink-jobmanager:8081')
 GENERATOR_URL = os.environ.get('GENERATOR_URL', 'http://generator:8090')
+VERIFIER_URL = os.environ.get('VERIFIER_URL', 'http://verifier:8091')
 CHECKPOINTS = os.environ.get('CHECKPOINTS_DIR', '/opt/flink/checkpoints')
 
 generator = GeneratorClient(GENERATOR_URL)
+verifier = VerifierClient(VERIFIER_URL)
 flink = FlinkClient(FLINK_REST)
 database = Database(DATABASE_URL)
 kafka = KafkaOps(KAFKA)
-resetter = Reset(generator, flink, kafka, database, CHECKPOINTS,
+resetter = Reset(generator, flink, kafka, database, verifier, CHECKPOINTS,
                  lambda: live.ready())
 live = Live(resetter.snapshot)
 reader = MetricsReader(KAFKA, REGISTRY, live)
@@ -66,6 +70,7 @@ async def lifespan(_app):
 
 
 app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)
+app.mount('/static', StaticFiles(directory=STATIC), name='static')
 
 
 class Login(BaseModel):
@@ -146,6 +151,19 @@ def state():
 def history():
     with live.lock:
         return list(live.history)
+
+
+@app.get('/api/verification', dependencies=[Depends(session)])
+def verification():
+    summary = forward(verifier.summary)
+    with live.lock:
+        latest = live.latest
+        generator_state = (live.generator or {}).get('state')
+    view = verification_view(latest['rows'] if latest else None, summary,
+                             generator_state)
+    if view is None:
+        raise HTTPException(status_code=503, detail='there are no metrics yet')
+    return view
 
 
 @app.get('/api/stream', dependencies=[Depends(session)])

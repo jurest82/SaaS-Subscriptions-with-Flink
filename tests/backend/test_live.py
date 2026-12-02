@@ -82,3 +82,15 @@ def test_the_history_keeps_one_point_per_second_and_is_cleared():
 
     live.clear()
     assert len(live.history) == 0
+
+
+def test_the_history_skips_the_snapshots_of_the_initial_load():
+    live = build()
+
+    live.on_snapshot(snapshot(0), live.generation)
+    live.on_snapshot(snapshot(60000), live.generation)
+    assert len(live.history) == 0
+
+    live.on_snapshot(snapshot(100000), live.generation)
+    assert len(live.history) == 1
+    assert live.history[0]['mrr_total'] == 4625000.0

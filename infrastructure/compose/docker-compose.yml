@@ -121,6 +121,43 @@ services:
       retries: 6
     restart: unless-stopped
 
+  verifier:
+    build:
+      context: ../python
+    container_name: SaasVerifier
+    logging: *default-logging
+    hostname: verifier
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      topics-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      DATABASE_URL: postgresql://saas:${POSTGRES_PASSWORD:-saas}@postgres:5432/saas
+      VERIFIER_PORT: 8091
+      PYTHONPATH: /app/src
+    volumes:
+      - ../../src:/app/src:ro
+    command: ['python', '-m', 'verifier.main']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          'import urllib.request; urllib.request.urlopen("http://localhost:8091/summary", timeout=3)',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
   postgres:
     image: postgres:19.0-bookworm
     container_name: SaasPostgres
@@ -176,6 +213,7 @@ services:
         taskmanager.numberOfTaskSlots: 6
         taskmanager.memory.process.size: 4g
         taskmanager.memory.task.off-heap.size: 512m
+        taskmanager.memory.jvm-metaspace.size: 512m
         taskmanager.jvm-exit-on-oom: true
         execution.checkpointing.dir: file:///opt/flink/checkpoints
     volumes:
@@ -224,6 +262,8 @@ services:
         condition: service_healthy
       generator:
         condition: service_healthy
+      verifier:
+        condition: service_healthy
       flink-jobmanager:
         condition: service_started
     ports:
@@ -237,6 +277,7 @@ services:
       DATABASE_URL: postgresql://saas:${POSTGRES_PASSWORD:-saas}@postgres:5432/saas
       FLINK_REST_URL: http://flink-jobmanager:8081
       GENERATOR_URL: http://generator:8090
+      VERIFIER_URL: http://verifier:8091
       CHECKPOINTS_DIR: /opt/flink/checkpoints
       PYTHONPATH: /app/src
     volumes:

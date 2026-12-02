@@ -90,21 +90,24 @@ def pipeline_view(previous, current, received_at):
     """`received_at` is the epoch time in seconds at which the backend got the
     snapshot."""
     newest = current['rows'].get(('newest_event_time', 'total', None))
+    rates = {
+        'membership_events':
+            _rate(previous, current, 'events_received'),
+        'membership_events_enriched':
+            _rate(previous, current, 'enriched_emitted'),
+        'mrr_movements':
+            _rate(previous, current, 'movements_emitted')
+    } if previous else {
+        'membership_events': 0.0,
+        'membership_events_enriched': 0.0,
+        'mrr_movements': 0.0
+    }
+    traffic = rates['membership_events'] > 0
     return {
-        'events_per_second': {
-            'membership_events':
-                _rate(previous, current, 'events_received'),
-            'membership_events_enriched':
-                _rate(previous, current, 'enriched_emitted'),
-            'mrr_movements':
-                _rate(previous, current, 'movements_emitted')
-        } if previous else {
-            'membership_events': 0.0,
-            'membership_events_enriched': 0.0,
-            'mrr_movements': 0.0
-        },
+        'events_per_second':
+            rates,
         'latency_seconds':
-            None if newest is None else round(
+            None if newest is None or not traffic else round(
                 max(received_at - float(newest), 0.0), 2)
     }
 
@@ -115,6 +118,34 @@ def lag_seconds(lag_events, events_per_second):
     if events_per_second <= 0:
         return 0.0 if lag_events == 0 else None
     return round(lag_events / events_per_second, 2)
+
+
+def verification_view(rows, summary, generator_state):
+    """The three amounts of Verification, as exact decimals in strings.
+    `rows` are the rows of the latest snapshot of the metrics and `summary`
+    is what the verifier stored. The comparison only means something when
+    the generator is paused and the verifier has stored every message that
+    Flink says it wrote."""
+    if rows is None or summary is None:
+        return None
+    dashboard = rows.get(('mrr_total', 'total', None))
+    initial = rows.get(('initial_mrr', 'total', None))
+    emitted = rows.get(('movements_emitted', 'total', None))
+    if dashboard is None or initial is None or emitted is None:
+        return None
+    stored = initial + Decimal(summary['sum'])
+    caught_up = summary['rows'] == int(emitted)
+    generator_paused = generator_state == 'paused'
+    return {
+        'paused': generator_paused and caught_up,
+        'generator_paused': generator_paused,
+        'caught_up': caught_up,
+        'dashboard_mrr': str(dashboard),
+        'stored_mrr': str(stored),
+        'difference': str(dashboard - stored),
+        'stored_rows': summary['rows'],
+        'emitted_rows': int(emitted)
+    }
 
 
 class History(deque):

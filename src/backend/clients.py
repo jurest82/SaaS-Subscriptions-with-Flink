@@ -57,6 +57,18 @@ class GeneratorClient:
         return call('POST', f'{self.url}{path}', body, timeout=120)
 
 
+class VerifierClient:
+
+    def __init__(self, url):
+        self.url = url
+
+    def summary(self):
+        return call('GET', f'{self.url}/summary')
+
+    def post(self, path):
+        return call('POST', f'{self.url}{path}', timeout=60)
+
+
 class FlinkClient:
 
     def __init__(self, rest_url):

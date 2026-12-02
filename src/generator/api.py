@@ -1,6 +1,8 @@
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from common.http_json import send_json
+
 
 def make_server(emitter, port):
 
@@ -61,11 +63,6 @@ def make_server(emitter, port):
             return body
 
         def _send(self, status, body):
-            data = json.dumps(body).encode('utf-8')
-            self.send_response(status)
-            self.send_header('Content-Type', 'application/json')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            send_json(self, status, body)
 
     return ThreadingHTTPServer(('0.0.0.0', port), Handler)

@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from backend.snapshots import (HISTORY_SIZE, Assembler, History, lag_seconds,
-                               metrics_view, pipeline_view)
+                               metrics_view, pipeline_view, verification_view)
 
 AT = datetime(2026, 1, 15, 10, 0, 0, tzinfo=timezone.utc)
 WINDOW = datetime(2026, 1, 15, 9, 59, 50, tzinfo=timezone.utc)
@@ -124,14 +124,37 @@ def test_a_zero_interval_and_a_reset_counter_give_a_zero_rate():
                          0)['events_per_second']['membership_events'] == 0.0
 
 
+def flowing(newest=None):
+    """Two snapshots a second apart in which 1,000 events arrived."""
+    before = counters(0, 0, 0, emitted_at=AT - timedelta(seconds=1))
+    return before, counters(1000, 1000, 1000, newest=newest)
+
+
 def test_the_latency_is_the_age_of_the_newest_event_when_it_arrives():
-    current = counters(10, 10, 10, newest=AT.timestamp() - 1.5)
-    assert pipeline_view(None, current,
+    before, current = flowing(newest=AT.timestamp() - 1.5)
+    assert pipeline_view(before, current,
                          AT.timestamp())['latency_seconds'] == 1.5
-    assert pipeline_view(None, counters(1, 1, 1),
+
+    before, no_newest = flowing()
+    assert pipeline_view(before, no_newest,
                          AT.timestamp())['latency_seconds'] is None
-    future = counters(10, 10, 10, newest=AT.timestamp() + 5)
-    assert pipeline_view(None, future, AT.timestamp())['latency_seconds'] == 0.0
+
+    before, future = flowing(newest=AT.timestamp() + 5)
+    assert pipeline_view(before, future,
+                         AT.timestamp())['latency_seconds'] == 0.0
+
+
+def test_there_is_no_latency_without_traffic_because_the_newest_event_ages():
+    paused = counters(1000, 1000, 1000, newest=AT.timestamp() - 600)
+    later = counters(1000,
+                     1000,
+                     1000,
+                     emitted_at=AT + timedelta(seconds=1),
+                     newest=AT.timestamp() - 600)
+
+    assert pipeline_view(paused, later,
+                         AT.timestamp())['latency_seconds'] is None
+    assert pipeline_view(None, later, AT.timestamp())['latency_seconds'] is None
 
 
 def test_the_lag_in_seconds_divides_by_the_rate():
@@ -148,3 +171,71 @@ def test_the_history_keeps_only_the_latest_snapshots():
     assert len(history) == HISTORY_SIZE
     assert history[0] == 25
     assert history[-1] == HISTORY_SIZE + 24
+
+
+def verification_rows(mrr_total='4625010.50', initial='4625000', emitted=3):
+    return snapshot([('mrr_total', 'total', None, mrr_total),
+                     ('initial_mrr', 'total', None, initial),
+                     ('movements_emitted', 'total', None, emitted)])['rows']
+
+
+def test_verification_compares_the_dashboard_with_the_stored_total():
+    view = verification_view(verification_rows(), {
+        'rows': 3,
+        'sum': '10.50'
+    }, 'paused')
+
+    assert view['dashboard_mrr'] == '4625010.50'
+    assert view['stored_mrr'] == '4625010.50'
+    assert Decimal(view['difference']) == 0
+    assert view['paused'] is True
+    assert (view['stored_rows'], view['emitted_rows']) == (3, 3)
+
+
+def test_verification_shows_the_difference_when_the_amounts_do_not_match():
+    view = verification_view(verification_rows(), {
+        'rows': 3,
+        'sum': '10.00'
+    }, 'paused')
+
+    assert Decimal(view['difference']) == Decimal('0.50')
+
+
+def test_the_difference_is_exact_where_a_float_would_not_be():
+    rows = verification_rows(mrr_total='4625000.30', emitted=2)
+
+    view = verification_view(rows, {
+        'rows': 2,
+        'sum': '0.30'
+    }, 'paused')
+
+    assert view['difference'] == '0.00'
+
+
+def test_it_is_not_paused_while_the_generator_runs_or_the_verifier_is_behind():
+    rows = verification_rows(emitted=10)
+
+    running = verification_view(rows, {
+        'rows': 10,
+        'sum': '1'
+    }, 'running')
+    behind = verification_view(rows, {
+        'rows': 7,
+        'sum': '1'
+    }, 'paused')
+
+    assert running['paused'] is False and running['caught_up'] is True
+    assert behind['paused'] is False and behind['generator_paused'] is True
+    assert behind['caught_up'] is False
+
+
+def test_there_is_no_verification_before_the_first_snapshot_or_summary():
+    assert verification_view(None, {
+        'rows': 0,
+        'sum': '0'
+    }, 'paused') is None
+    assert verification_view(verification_rows(), None, 'paused') is None
+    assert verification_view({}, {
+        'rows': 0,
+        'sum': '0'
+    }, 'paused') is None

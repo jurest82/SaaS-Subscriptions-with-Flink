@@ -53,7 +53,7 @@ class Live:
                 self.previous = None
             self.latest = snapshot
             self.received_at = now
-            if now - self.last_history_at >= 1.0:
+            if now - self.last_history_at >= 1.0 and self._loaded(snapshot):
                 self.last_history_at = now
                 self.history.append(self._point(now))
 
@@ -62,14 +62,18 @@ class Live:
             for key, value in changes.items():
                 setattr(self, key, value)
 
+    @staticmethod
+    def _loaded(snapshot):
+        return snapshot['rows'].get(('initial_customers', 'total', None),
+                                    0) >= INITIAL_CUSTOMERS
+
     def ready(self):
         with self.lock:
             snapshot = self.latest
             state = self.flink['state']
         if snapshot is None or state != 'RUNNING':
             return False
-        return snapshot['rows'].get(('initial_customers', 'total', None),
-                                    0) >= INITIAL_CUSTOMERS
+        return self._loaded(snapshot)
 
     def state(self):
         now = time.time()
@@ -114,6 +118,7 @@ class Live:
             'timestamp': now,
             'mrr_total': metrics['mrr_total'],
             'mrr_country': metrics['mrr_country'],
+            'mrr_plan': metrics['mrr_plan'],
             'active_customers': metrics['active_customers']['total'],
             'arpa': metrics['arpa'],
             'nrr': metrics['nrr'],

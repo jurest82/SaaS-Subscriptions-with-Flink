@@ -5,7 +5,8 @@ from pathlib import Path
 
 MARKER = '.reset'
 PHASES = ('pausing the generator', 'stopping Flink', 'clearing the topics',
-          'restoring the prices', 'loading the customers', 'starting Flink')
+          'restoring the prices', 'emptying the verification',
+          'loading the customers', 'starting Flink')
 WAIT_SECONDS = 180
 
 
@@ -19,6 +20,7 @@ class Reset:
                  flink,
                  kafka,
                  database,
+                 verifier,
                  checkpoints,
                  ready,
                  sleep=time.sleep,
@@ -27,6 +29,7 @@ class Reset:
         self.flink = flink
         self.kafka = kafka
         self.database = database
+        self.verifier = verifier
         self.checkpoints = Path(checkpoints)
         self.ready = ready
         self.sleep = sleep
@@ -78,8 +81,10 @@ class Reset:
             self._phase(3)
             self.database.restore_seed()
             self._phase(4)
-            self.generator.post('/reset')
+            self.verifier.post('/reset')
             self._phase(5)
+            self.generator.post('/reset')
+            self._phase(6)
             self._remove_checkpoints()
         except Exception as error:  # pylint: disable=broad-exception-caught
             self.status['error'] = f'{type(error).__name__}: {error}'
