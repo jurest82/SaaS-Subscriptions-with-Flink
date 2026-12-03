@@ -1,0 +1,15 @@
+# Dependencies
+node_modules
+package-lock.json
+
+# Environment
+.envs
+
+# Serverless Framework deploy artifacts
+.serverless
+
+# Generated coverage report
+htmlcov
+
+# Third-party files served as they are
+src/backend/static/vendor

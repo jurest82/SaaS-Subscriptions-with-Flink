@@ -1,0 +1,33 @@
+service: platform
+frameworkVersion: '^4.43.0'
+configValidationMode: error
+
+provider:
+  name: aws
+  stage: dev
+  region: us-east-1
+  stackName: ${env:DEPLOY_APP}-${self:service}
+
+resources:
+  - ${file(s3.yml)}
+  - ${file(iam.yml)}
+  - ${file(security-group.yml)}
+  - ${file(ec2.yml)}
+  - ${file(parameters.yml)}
+
+custom:
+  servicePrefix: ${env:DEPLOY_APP}-${self:service}
+  platform:
+    # The account id makes the name unique across AWS accounts
+    bucketName: ${env:DEPLOY_APP}-platform-${aws:accountId}
+    instanceType: ${param:instanceType, 'm7i.2xlarge'}
+    # Amazon Linux 2023 x86_64 in us-east-1. It is pinned because a reference
+    # to the public SSM parameter would replace the instance and its disk each
+    # time AWS publishes a new image
+    imageId: ami-000d209a4fc9822c4
+    volumeSize: 200
+    volumeIops: 3000
+    volumeThroughput: 500
+    # AWS managed prefix list com.amazonaws.global.cloudfront.origin-facing in
+    # us-east-1
+    cloudFrontPrefixListId: pl-3b927c52

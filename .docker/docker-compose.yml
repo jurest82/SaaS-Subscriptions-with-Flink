@@ -1,0 +1,35 @@
+name: saas-subscriptions
+
+include:
+  - ../infrastructure/compose/docker-compose.yml
+
+services:
+  saas-subscriptions:
+    container_name: 'SaasSubscriptions'
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: img-dev
+    volumes:
+      - ..:/app
+      - saas-subscriptions-bashhistory:/commandhistory
+    env_file:
+      - path: ../.envs/aws.env
+        required: false
+      - path: ../.envs/sls.env
+        required: false
+    environment:
+      - DEPLOY_APP=saas-subscriptions
+      - DATABASE_URL=postgresql://saas:saas@postgres:5432/saas
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - SCHEMA_REGISTRY_URL=http://schema-registry:8081
+      - FLINK_REST_URL=http://flink-jobmanager:8081
+    working_dir: /app
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -c
+      - sleep infinity
+
+volumes:
+  saas-subscriptions-bashhistory:

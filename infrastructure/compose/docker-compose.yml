@@ -1,0 +1,304 @@
+name: saas-platform
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  kafka:
+    image: apache/kafka:4.4.0
+    container_name: SaasKafka
+    logging: *default-logging
+    hostname: kafka
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test:
+        [
+          'CMD-SHELL',
+          '/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1',
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+    restart: unless-stopped
+
+  schema-registry:
+    image: confluentinc/cp-schema-registry:8.4.1
+    container_name: SaasSchemaRegistry
+    logging: *default-logging
+    hostname: schema-registry
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - '8081:8081'
+    environment:
+      SCHEMA_REGISTRY_HOST_NAME: schema-registry
+      SCHEMA_REGISTRY_LISTENERS: http://0.0.0.0:8081
+      SCHEMA_REGISTRY_KAFKASTORE_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_KAFKASTORE_TOPIC_REPLICATION_FACTOR: 1
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'bash',
+          '-c',
+          'exec 3<>/dev/tcp/localhost/8081 && printf "GET /subjects HTTP/1.0\r\n\r\n" >&3 && head -n 1 <&3 | grep -q 200',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  topics-init:
+    build:
+      context: ../python
+    container_name: SaasTopicsInit
+    logging: *default-logging
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      PYTHONPATH: /app/src
+    volumes:
+      - ../../src:/app/src:ro
+    command: ['python', '-m', 'common.kafka_topics']
+    restart: 'no'
+
+  generator:
+    build:
+      context: ../python
+    container_name: SaasGenerator
+    logging: *default-logging
+    hostname: generator
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      topics-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      GENERATOR_PORT: 8090
+      PYTHONPATH: /app/src
+    volumes:
+      - ../../src:/app/src:ro
+    command: ['python', '-m', 'generator.main']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          'import urllib.request; urllib.request.urlopen("http://localhost:8090/status", timeout=3)',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  verifier:
+    build:
+      context: ../python
+    container_name: SaasVerifier
+    logging: *default-logging
+    hostname: verifier
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      topics-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      DATABASE_URL: postgresql://saas:${POSTGRES_PASSWORD:-saas}@postgres:5432/saas
+      VERIFIER_PORT: 8091
+      PYTHONPATH: /app/src
+    volumes:
+      - ../../src:/app/src:ro
+    command: ['python', '-m', 'verifier.main']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          'import urllib.request; urllib.request.urlopen("http://localhost:8091/summary", timeout=3)',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:19.0-bookworm
+    container_name: SaasPostgres
+    logging: *default-logging
+    ports:
+      - '5433:5432'
+    environment:
+      POSTGRES_USER: saas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-saas}
+      POSTGRES_DB: saas
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ../../src/db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+      - ../../src/db/seed.sql:/docker-entrypoint-initdb.d/02_seed.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U saas -d saas']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  flink-jobmanager:
+    build:
+      context: ../flink
+    platform: linux/amd64
+    container_name: SaasFlinkJobManager
+    logging: *default-logging
+    hostname: flink-jobmanager
+    command: jobmanager
+    ports:
+      - '8082:8081'
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        jobmanager.memory.process.size: 1g
+        execution.checkpointing.dir: file:///opt/flink/checkpoints
+    volumes:
+      - flink-checkpoints:/opt/flink/checkpoints
+    restart: unless-stopped
+
+  flink-taskmanager:
+    build:
+      context: ../flink
+    platform: linux/amd64
+    container_name: SaasFlinkTaskManager
+    logging: *default-logging
+    entrypoint: ['/bin/bash', '/taskmanager.sh']
+    depends_on:
+      - flink-jobmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.numberOfTaskSlots: 6
+        taskmanager.memory.process.size: 4g
+        taskmanager.memory.task.off-heap.size: 512m
+        taskmanager.memory.jvm-metaspace.size: 512m
+        taskmanager.jvm-exit-on-oom: true
+        execution.checkpointing.dir: file:///opt/flink/checkpoints
+    volumes:
+      - flink-checkpoints:/opt/flink/checkpoints
+      - ../flink/taskmanager.sh:/taskmanager.sh:ro
+    restart: unless-stopped
+
+  flink-job:
+    build:
+      context: ../flink
+    platform: linux/amd64
+    container_name: SaasFlinkJob
+    logging: *default-logging
+    depends_on:
+      topics-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      flink-jobmanager:
+        condition: service_started
+      flink-taskmanager:
+        condition: service_started
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      DATABASE_URL: postgresql://saas:${POSTGRES_PASSWORD:-saas}@postgres:5432/saas
+    volumes:
+      - ../../src:/opt/job/src:ro
+      - ../flink/submit_job.sh:/opt/job/submit_job.sh:ro
+      - flink-checkpoints:/opt/flink/checkpoints:ro
+    command: ['sh', '/opt/job/submit_job.sh']
+    restart: unless-stopped
+
+  backend:
+    build:
+      context: ../backend
+    container_name: SaasBackend
+    logging: *default-logging
+    depends_on:
+      kafka:
+        condition: service_healthy
+      schema-registry:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+      generator:
+        condition: service_healthy
+      verifier:
+        condition: service_healthy
+      flink-jobmanager:
+        condition: service_started
+    ports:
+      - '8080:8080'
+    env_file:
+      - path: ../../.envs/app.env
+        required: false
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCHEMA_REGISTRY_URL: http://schema-registry:8081
+      DATABASE_URL: postgresql://saas:${POSTGRES_PASSWORD:-saas}@postgres:5432/saas
+      FLINK_REST_URL: http://flink-jobmanager:8081
+      GENERATOR_URL: http://generator:8090
+      VERIFIER_URL: http://verifier:8091
+      CHECKPOINTS_DIR: /opt/flink/checkpoints
+      PYTHONPATH: /app/src
+    volumes:
+      - ../../src:/app/src:ro
+      - flink-checkpoints:/opt/flink/checkpoints
+    command: ['python', '-m', 'backend.main']
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'python',
+          '-c',
+          'import urllib.request; urllib.request.urlopen("http://localhost:8080/login", timeout=3)',
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+
+volumes:
+  kafka-data:
+  postgres-data:
+  flink-checkpoints:

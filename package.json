@@ -1,0 +1,16 @@
+{
+  "name": "saas-subscriptions-with-flink",
+  "private": true,
+  "devDependencies": {
+    "@cspell/dict-es-es": "^3.0.9",
+    "cspell": "^10.6.0",
+    "prettier": "^3.10.1"
+  },
+  "scripts": {
+    "format": "prettier --write . && yapf -i -r .",
+    "format:check": "prettier --check . && yapf --diff -r .",
+    "lint": "pylint --recursive=y .",
+    "spell": "cspell --no-progress",
+    "test:js": "node --test tests/dashboard/view.test.js"
+  }
+}

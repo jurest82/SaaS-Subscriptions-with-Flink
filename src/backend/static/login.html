@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Entrar</title>
+    <style>
+      :root {
+        --bg: #f4f6f8;
+        --card: #ffffff;
+        --text: #1d2733;
+        --muted: #5b6b7b;
+        --accent: #1f6feb;
+        --error: #c62828;
+        --border: #d5dde5;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1720;
+          --card: #172230;
+          --text: #e6edf3;
+          --muted: #9aa9b8;
+          --accent: #4c8dff;
+          --error: #ff6b6b;
+          --border: #2a3a4d;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, sans-serif;
+      }
+      form {
+        width: min(360px, calc(100vw - 32px));
+        padding: 28px;
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        display: grid;
+        gap: 14px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 1.3rem;
+      }
+      p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+      }
+      label {
+        display: grid;
+        gap: 6px;
+        font-size: 0.9rem;
+      }
+      input {
+        padding: 10px 12px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: transparent;
+        color: var(--text);
+        font-size: 1rem;
+      }
+      button {
+        padding: 11px;
+        border: 0;
+        border-radius: 8px;
+        background: var(--accent);
+        color: #fff;
+        font-size: 1rem;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: wait;
+      }
+      #error {
+        min-height: 1.2em;
+        color: var(--error);
+        font-size: 0.9rem;
+      }
+    </style>
+  </head>
+  <body>
+    <form id="login">
+      <h1>Plataforma de membresías</h1>
+      <p>Entra con tu usuario y contraseña.</p>
+      <label
+        >Usuario <input id="user" autocomplete="username" required autofocus
+      /></label>
+      <label
+        >Contraseña
+        <input
+          id="password"
+          type="password"
+          autocomplete="current-password"
+          required
+      /></label>
+      <div id="error" role="alert"></div>
+      <button id="submit" type="submit">Entrar</button>
+    </form>
+    <script>
+      const form = document.getElementById('login')
+      const error = document.getElementById('error')
+      const submit = document.getElementById('submit')
+      form.addEventListener('submit', async (event) => {
+        event.preventDefault()
+        error.textContent = ''
+        submit.disabled = true
+        try {
+          const response = await fetch('/api/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              user: document.getElementById('user').value,
+              password: document.getElementById('password').value,
+            }),
+          })
+          if (response.ok) {
+            window.location.href = '/'
+            return
+          }
+          error.textContent = 'Usuario o contraseña incorrectos.'
+        } catch (failure) {
+          error.textContent = 'No se pudo conectar con el servidor.'
+        }
+        submit.disabled = false
+      })
+    </script>
+  </body>
+</html>

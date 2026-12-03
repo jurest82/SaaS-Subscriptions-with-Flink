@@ -1,0 +1,18 @@
+service: access
+frameworkVersion: '^4.43.0'
+configValidationMode: error
+
+provider:
+  name: aws
+  stage: dev
+  region: us-east-1
+  stackName: ${env:DEPLOY_APP}-${self:service}
+
+resources:
+  - ${file(cloudfront.yml)}
+  - ${file(parameters.yml)}
+
+custom:
+  servicePrefix: ${env:DEPLOY_APP}-${self:service}
+  access:
+    originDomain: ${param:originDomain, file(./origin.js):domain}
