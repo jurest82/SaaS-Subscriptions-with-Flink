@@ -1,4 +1,5 @@
 import os
+import uuid
 
 from pyflink.common import Configuration, Types
 from pyflink.datastream import StreamExecutionEnvironment
@@ -157,7 +158,7 @@ KEY_OPTIONS = """
         'value.fields-include' = 'EXCEPT_KEY',"""
 
 
-def sink_ddl(topic, columns):
+def sink_ddl(topic, columns, run_id):
     key = KEY_OPTIONS if 'kafka_key' in columns else ''
     return f"""
     CREATE TABLE {topic} ({columns}) WITH (
@@ -166,7 +167,7 @@ def sink_ddl(topic, columns):
         'properties.bootstrap.servers' = '{KAFKA}',
         'properties.transaction.timeout.ms' = '600000',
         'sink.delivery-guarantee' = 'exactly-once',
-        'sink.transactional-id-prefix' = '{topic}',{key}
+        'sink.transactional-id-prefix' = '{topic}-{run_id}',{key}
         'value.format' = 'avro-confluent',
         'value.avro-confluent.url' = '{REGISTRY}'
     )
@@ -188,8 +189,9 @@ def main():
 
     for topic, columns in SOURCES.items():
         t_env.execute_sql(source_ddl(topic, columns))
+    run_id = uuid.uuid4().hex[:8]
     for topic, columns in SINKS.items():
-        t_env.execute_sql(sink_ddl(topic, columns))
+        t_env.execute_sql(sink_ddl(topic, columns, run_id))
 
     enriched = keyed(t_env, 'membership_events').connect(
         keyed(t_env,
