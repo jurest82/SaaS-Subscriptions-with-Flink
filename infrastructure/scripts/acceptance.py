@@ -211,6 +211,9 @@ def step_4(platform):
           is not None, f'{seconds} s' if seconds else 'they did not')
 
 
+WINDOWS_AT_ONE_RATE_SECONDS = 25
+
+
 def expansion_per_window(metrics, last):
     """The expansion MRR of the complete windows, on average. The newest
     window is partial and is left out."""
@@ -222,9 +225,10 @@ def expansion_per_window(metrics, last):
 def step_5(platform):
     print('5. Campaña de upgrades en Colombia: the expansion MRR rises')
     check('5', 'Flink has caught up before the campaign', settle(platform))
-    before = expansion_per_window(platform.state()['metrics'], 5)
+    time.sleep(WINDOWS_AT_ONE_RATE_SECONDS)
+    before = expansion_per_window(platform.state()['metrics'], 2)
     platform.call('POST', '/api/scenario/upgrade-campaign-colombia')
-    time.sleep(25)
+    time.sleep(WINDOWS_AT_ONE_RATE_SECONDS)
     after = expansion_per_window(platform.state()['metrics'], 2)
     check('5', 'the expansion MRR per window rises', after > before * 1.2,
           f'{before:.0f} per window, then {after:.0f}')
