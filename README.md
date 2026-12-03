@@ -29,13 +29,13 @@ The design decisions of the project are in [DECISIONES.md](DECISIONES.md).
 
 The platform runs as containers: Apache Kafka, Confluent Schema Registry, Apache Flink, PostgreSQL, the event generator, the verifier and the backend. [`infrastructure/compose/docker-compose.yml`](infrastructure/compose/docker-compose.yml) defines them, and the development container starts them with the rest of the project, so what runs in Visual Studio Code is what the virtual machine runs.
 
-The `topics-init` service creates the Kafka topics and PostgreSQL loads the plans and the exchange rates the first time it starts. The `flink-job` service submits the Flink job, which enriches every event with the previous plan and the price in force, discards the duplicates, corrects the late events and writes the MRR movements, and submits it again if it stops. The `generator` service emits the membership events and the 100,000 initial customers, and starts paused: an internal HTTP API starts, pauses and resets it, changes its rate and launches its scenarios. The `backend` service serves the web interface: it asks for a user and a password (a login page and a signed cookie), controls the generator, the price table and the Flink job, restarts the platform to its initial state, and sends the live metrics to the browser with server-sent events. The interface is a single page with the four sections: Control, Pipeline, Metrics and Verification. The `verifier` service stores every message of `mrr_movements` in PostgreSQL, so that Verification can compare the MRR of the dashboard with the sum of what was stored. The topics, the Avro schemas and the tables are described in the [data contracts](src/contracts/README.md). In AWS the containers run on one EC2 instance, created by a Serverless Framework stack (see [Deployment](#deployment)).
+The `topics-init` service creates the Kafka topics and PostgreSQL loads the plans and the exchange rates the first time it starts. The `flink-job` service submits the Flink job, which enriches every event with the previous plan and the price in force, discards the duplicates, corrects the late events and writes the MRR movements and the metrics, and submits it again if it stops. The `generator` service emits the membership events and the 100,000 initial customers, and starts paused: an internal HTTP API starts, pauses and resets it, changes its rate and launches its scenarios. The `backend` service serves the web interface: it asks for a user and a password (a login page and a signed cookie), controls the generator, the price table and the Flink job, restarts the platform to its initial state, and sends the live metrics to the browser with server-sent events. The interface is a single page with the four sections: Control, Pipeline, Metrics and Verification. The `verifier` service stores every message of `mrr_movements` in PostgreSQL, so that Verification can compare the MRR of the dashboard with the sum of what was stored. The topics, the Avro schemas and the tables are described in the [data contracts](src/contracts/README.md). In AWS the containers run on one EC2 instance, created by a Serverless Framework stack (see [Deployment](#deployment)).
 
 ### Repository structure
 
 - **`.docker/`**: the Dockerfile, the Docker Compose file and the scripts that the development container runs on creation.
 - **`.envs/`**: the environment files with the credentials, which Git ignores. Each one has an `.example` file.
-- **`infrastructure/`**: the Docker Compose file of the platform, its Docker images, the deployment and capacity scripts, and the Serverless Framework stacks: the virtual machine in AWS and the cost budget.
+- **`infrastructure/`**: the Docker Compose file of the platform, its Docker images, the deployment and capacity scripts, and the Serverless Framework stacks: the virtual machine in AWS, its public access through CloudFront and the cost budget.
 - **`src/`**: the source code. `src/contracts/` has the data contracts, `src/db/` has the PostgreSQL schema and seed, `src/generator/` is the event generator, `src/flink_job/` is the Flink job, `src/verifier/` is the verifier, `src/backend/` is the backend (with the web interface in `src/backend/static/`) and `src/common/` has the code shared by the components.
 - **`docs/`**: the architecture diagram, `architecture.svg`, drawn by `architecture.py` (`python docs/architecture.py`) from the logos in `icons/`.
 - **`tests/`**: the unit and integration tests.
@@ -52,9 +52,11 @@ These steps are tailored to work with Visual Studio Code, but you are free to ch
 1. Install the `ms-vscode-remote.remote-containers` extension. If you don't know how to do that, follow these steps: <https://code.visualstudio.com/docs/editor/extension-gallery#_install-an-extension>
 2. Open this project's folder in Visual Studio Code. The extension will detect the container configuration and will ask you if you want to reopen the project in the container. Accept.
 
+Docker needs at least 16 GB of memory: the platform runs Kafka, Flink with six Python workers and PostgreSQL, and with less memory the restarts of the Flink job freeze or lose processes.
+
 ### Environment variables
 
-In the `.envs` folder, create the env files with the variables described [here](#glossary). Each one has an `.example` file to copy. `app.env` is optional: without it the backend accepts the user `demo` with the password `demo`, which is only for development.
+In the `.envs` folder, create the env files with the variables described in the [Glossary](#glossary). Each one has an `.example` file to copy. `app.env` is optional: without it the backend accepts the user `demo` with the password `demo`, which is only for development.
 
 ### Tests
 
@@ -64,7 +66,7 @@ The unit and integration tests run with `pytest` inside the development containe
 python -m pytest
 ```
 
-That runs the quick tests, in about a minute and a half. The slow ones, which stop the Flink job or restart the whole platform, take about ten minutes more and run with `--runslow`:
+That runs the quick tests, in about two minutes. The slow ones stop the Flink job or restart the whole platform, and run with `--runslow`; the whole run then takes about ten minutes:
 
 ```bash
 python -m pytest --runslow
@@ -88,7 +90,7 @@ Each stack lives under its own folder in `infrastructure/serverless` and is depl
 
 The `platform` stack creates:
 
-- An x86_64 EC2 instance in the default VPC of the account, running Amazon Linux 2023 with Docker.
+- An x86_64 EC2 instance in the default VPC of the account, running Amazon Linux 2023 with Docker, with its root volume defined by a launch template.
 - An IAM role for AWS Systems Manager, which lets the instance read the code package and receive commands.
 - A security group whose only inbound rule is TCP 8080 from CloudFront (the AWS managed prefix list `com.amazonaws.global.cloudfront.origin-facing`).
 - An Elastic IP associated with the instance, so its address survives a stop and a start.
@@ -105,14 +107,15 @@ Deployment order:
 2. Deploy the `platform` stack.
 3. Deploy the `access` stack. If the origin cannot be read from SSM, pass it with `serverless deploy --param originDomain=<public DNS name of the Elastic IP>`.
 4. Run `infrastructure/scripts/app_credentials.sh` once, and again whenever the credentials change. It stores the user, the password and the cookie secret of `.envs/app.env` as SecureString parameters, and refuses the development credentials.
-5. Run `infrastructure/scripts/deploy.sh`. It packages the files that the platform runs, uploads the package to the bucket, writes `app.env` on the instance from the SSM parameters and starts the platform with AWS Systems Manager Run Command, waiting until it ends. It stops if the credentials are not in SSM. Run it again to update the code.
-6. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It starts the event generator at 3,000 events per second for 5 minutes, prints the lag of the Flink job and the use of the machine every 30 seconds, and summarizes the result at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
+5. Run `infrastructure/scripts/deploy.sh`. It packages the files that the platform runs from the last commit (it refuses to run with uncommitted changes in them), uploads the package to the bucket, writes `app.env` on the instance from the SSM parameters and starts the platform with AWS Systems Manager Run Command, waiting until it ends. It stops if the credentials are not in SSM. Run it again to update the code: it restarts the backend and the verifier, a change of the Flink job takes effect with "Reiniciar" in the interface, and a change of the generator needs `docker restart SaasGenerator` on the instance and then "Reiniciar".
+6. Optional: run `python infrastructure/scripts/acceptance.py <URL>` to run the nine steps of the acceptance scenario through the API of the interface. It changes the state of the platform; `--quick` shortens the load step and `--steps` runs only some steps.
+7. Optional: run `infrastructure/scripts/measure_capacity.sh` to check the capacity of the instance. It starts the event generator at 3,000 events per second for 5 minutes, prints the lag of the Flink job and the use of the machine every 30 seconds, and summarizes the result at the end. `LOAD_RATE` and `LOAD_DURATION` change the load.
 
 ### Remove
 
 You must use `Serverless Framework` remove command as primary option: <https://www.serverless.com/framework/docs/providers/aws/cli-reference/remove/>
 
-The bucket of the `platform` stack must be empty before: `aws s3 rm s3://$BUCKET --recursive`. The recommended remove order is the inverse of the deployment order. If `remove` command fails for whatever reason, you'll need to investigate the reason using `AWS Console` at your browser, solve the issue and then re-attempt the `remove` command.
+The bucket of the `platform` stack must be empty before: `aws s3 rm s3://$BUCKET --recursive`. Remove the stacks in the inverse of the deployment order.
 
 ---
 
@@ -135,9 +138,9 @@ The bucket of the `platform` stack must be empty before: `aws s3 rm s3://$BUCKET
 - `APP_USER`: user that the web interface accepts
 - `APP_PASSWORD`: password that the web interface accepts
 - `APP_SECRET`: secret that signs the session cookie. If it is empty, a random one is generated each time the backend starts and the sessions end with it
-- `COOKIE_SECURE`: set it to `1` when the interface is served over HTTPS, so the browser sends the cookie only through it
+- `COOKIE_SECURE`: set it to `1` when the interface is served over HTTPS, so the browser sends the cookie only through it. `app_credentials.sh` stores it as `1` for the instance
 
 ### Serverless Framework deployment variables
 
-- `instanceType`: type of the EC2 instance, `m7i.2xlarge` by default. Set it with `serverless deploy --param instanceType=<type>`
-- Other deployment options can be set through CLI command. More info [here](https://www.serverless.com/framework/docs/providers/aws/cli-reference/deploy/)
+- `instanceType` (`platform` stack): type of the EC2 instance, `m7i.2xlarge` by default. Set it with `serverless deploy --param instanceType=<type>`
+- `originDomain` (`access` stack): public DNS name of the Elastic IP; by default it is read from the SSM parameter of the `platform` stack

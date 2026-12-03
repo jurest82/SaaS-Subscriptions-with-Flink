@@ -4,8 +4,8 @@ The shape of the messages that travel through Kafka and of the tables in Postgre
 
 - The topics are defined in [`topics.yml`](topics.yml).
 - The Avro files in [`avro/`](avro) are the source of truth of the topics that the generator writes, and each field has its description in the `doc` attribute.
-- Flink writes `membership_events_enriched` and `mrr_movements`. It registers their schema itself, because its Avro format derives the schema from the table that declares it, so they follow the specification below.
-- Money is never a `float`. The only rounding is the conversion of a local price to USD: `price × rate`, rounded to 2 decimals, half up.
+- Flink writes `membership_events_enriched`, `mrr_movements` and `metrics`. It registers their schema itself, because its Avro format derives the schema from the table that declares it, so they follow the specification below. Flink declares every column nullable, so in the schemas it registers every field is a union with `null`; the tables below say when a field is really null.
+- In the messages and the tables, money is never a `float`. The only rounding of money is the conversion of a local price to USD: `price × rate`, rounded to 2 decimals, half up. The metrics that come from a division (ARPA, NRR, customer churn and Quick Ratio) are written with 6 decimals.
 
 ## Messages written by Flink
 
@@ -71,7 +71,7 @@ The MRR of the current state does not depend on the order of arrival: it is adju
 
 ## PostgreSQL
 
-The tables are in [`../db/schema.sql`](../db/schema.sql). The seed, [`../db/seed.sql`](../db/seed.sql), replaces the content of both tables, so running it again restores the initial prices and rates.
+The tables are in [`../db/schema.sql`](../db/schema.sql). A trigger moves `updated_at` of `plans` on every change, and Flink uses it to know since when each price is in force. The seed, [`../db/seed.sql`](../db/seed.sql), replaces the content of both tables, so running it again restores the initial prices and rates.
 
 ### Stored movements
 
@@ -83,4 +83,4 @@ The verifier, a service of the platform, stores every message of `mrr_movements`
 | `stored_offsets`   | `kafka_partition` (primary key), `next_offset`                                                                                                                                                 | Where to resume. It is written in the same transaction as the rows, so a restart neither loses nor repeats                     |
 | `stored_totals`    | `all_rows`, `all_sum`, `folded_rows`, `folded_sum`                                                                                                                                             | The running totals of every message, updated by each batch, and the subtotal of the messages that were folded out of the table |
 
-A batch of messages, the offsets it reaches and the running totals are written in one transaction. The live view reads the running totals, which cost the same however many messages there are. When the system is paused, Verification asks for the exact sum, which adds up the messages still in the table and the folded subtotal. The messages older than 10 minutes are folded into the subtotal once a minute, so the table does not grow without limit and neither total changes. The MRR that Verification compares with the dashboard is `initial_mrr` plus that sum. "Reiniciar" empties the three tables.
+A batch of messages, the offsets it reaches and the running totals are written in one transaction. The live view reads the running totals, which cost the same however many messages there are. When the system is paused, Verification asks for the exact sum, which adds up the messages still in the table and the folded subtotal. The messages older than 10 minutes are folded into the subtotal once a minute, so the table does not grow without limit and neither total changes. The MRR that Verification compares with the dashboard is `initial_mrr` plus that sum. "Reiniciar" empties `stored_movements` and `stored_offsets` and sets the totals of `stored_totals` back to zero.
