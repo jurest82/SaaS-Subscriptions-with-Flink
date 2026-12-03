@@ -5,6 +5,7 @@ from pyflink.datastream import OutputTag
 from pyflink.datastream.functions import KeyedCoProcessFunction
 from pyflink.datastream.state import MapStateDescriptor
 
+from flink_job.expiry import Expiry
 from flink_job.metrics import event_delta, initial_delta
 from flink_job.prices import PriceBook, PricePoller
 from flink_job.timeline import Timeline
@@ -85,6 +86,7 @@ class MembershipProcessor(KeyedCoProcessFunction):
         self.state = None
         self.book = None
         self.poller = None
+        self.expiry = None
 
     def open(self, runtime_context):
         self.state = runtime_context.get_map_state(
@@ -93,11 +95,12 @@ class MembershipProcessor(KeyedCoProcessFunction):
         self.book = PriceBook()
         self.poller = PricePoller(self.book, self.database_url)
         self.poller.start()
+        self.expiry = Expiry()
 
     def close(self):
         self.poller.stop()
 
-    def process_element1(self, value, ctx):  # pylint: disable=unused-argument
+    def process_element1(self, value, ctx):
         event = {
             'event_id': value.event_id,
             'event_time': utc(value.event_time),
@@ -111,17 +114,27 @@ class MembershipProcessor(KeyedCoProcessFunction):
         timeline = self.state.get(value.customer_id) or Timeline()
         emissions, delta = event_delta(timeline, event, quote)
         self.state.put(value.customer_id, timeline)
+        if event['event_type'] == 'churn' and not delta.duplicate:
+            self.expiry.schedule(ctx.get_current_key(), value.customer_id)
+        self._forget(ctx)
         yield DELTAS, delta
         yield from self._emit(value.customer_id, emissions)
 
-    def process_element2(self, value, ctx):  # pylint: disable=unused-argument
+    def process_element2(self, value, ctx):
         quote = self.book.quote(value.plan_id, value.country)
         timeline = self.state.get(value.customer_id) or Timeline()
         emissions, delta = initial_delta(timeline, value.plan_id, value.country,
                                          quote)
         self.state.put(value.customer_id, timeline)
+        self._forget(ctx)
         yield DELTAS, delta
         yield from self._emit(value.customer_id, emissions)
+
+    def _forget(self, ctx):
+        for customer_id in self.expiry.due(ctx.get_current_key()):
+            timeline = self.state.get(customer_id)
+            if timeline is not None and timeline.current().plan_id is None:
+                self.state.remove(customer_id)
 
     @staticmethod
     def _emit(customer_id, emissions):

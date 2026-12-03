@@ -18,6 +18,9 @@ from confluent_kafka.serialization import MessageField, SerializationContext
 
 from conftest import BOOTSTRAP_SERVERS, FLINK_REST_URL, end_offsets
 
+from flink_job.buckets import bucket_of
+from flink_job.expiry import FORGET_AFTER_SECONDS
+
 ROOT = Path(__file__).resolve().parents[2]
 EVENT_SCHEMA = ROOT / 'src' / 'contracts' / 'avro' / 'membership_event.avsc'
 CUSTOMER_SCHEMA = ROOT / 'src' / 'contracts' / 'avro' / 'customer_initial.avsc'
@@ -296,6 +299,34 @@ def test_a_late_event_is_put_in_order_and_the_movements_add_up(registry):
     corrected = [e for e in enriched if e['is_correction']]
     assert [(e['event_id'], e['previous_plan_id'])
             for e in corrected] == [(upgrade['event_id'], 'pyme')]
+
+
+def customer_in_bucket(bucket):
+    customer = new_customer()
+    while bucket_of(customer) != bucket:
+        customer = new_customer()
+    return customer
+
+
+@pytest.mark.slow
+def test_a_cancelled_customer_is_forgotten_after_its_delay(registry):
+    customer = new_customer()
+    offsets = offsets_now()
+    churn = make_event(customer, 'churn', None)
+    send(registry, [make_event(customer, 'purchase', 'pyme'), churn])
+    read_until(registry, MOVEMENTS, offsets, customer, churn['event_id'])
+
+    time.sleep(FORGET_AFTER_SECONDS + 5)
+    neighbor = customer_in_bucket(bucket_of(customer))
+    nudge = make_event(neighbor, 'purchase', 'pyme')
+    send(registry, [nudge])
+    read_until(registry, MOVEMENTS, offsets, neighbor, nudge['event_id'])
+    offsets = offsets_now()
+    send(registry, [churn])
+
+    moved = read_until(registry, MOVEMENTS, offsets, customer,
+                       churn['event_id'])
+    assert [m['event_id'] for m in moved] == [churn['event_id']]
 
 
 def run_script(connection, name):

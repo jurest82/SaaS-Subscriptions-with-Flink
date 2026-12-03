@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Architecture diagram in `docs/`, drawn as SVG by `docs/architecture.py`
 - `GET /api/verification` in the backend and a phase of "Reiniciar" that empties the stored movements
 - Launch Template in the `platform` stack with the root volume of the instance (200 GB gp3, 3,000 IOPS and 500 MiB/s)
+- The Flink job forgets a customer 2 minutes after it cancels, so its state grows with the active customers and not with every customer that ever existed
 
 ### Removed
 
