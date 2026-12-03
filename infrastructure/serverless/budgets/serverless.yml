@@ -1,0 +1,17 @@
+service: budgets
+frameworkVersion: '^4.43.0'
+configValidationMode: error
+
+provider:
+  name: aws
+  stage: dev
+  region: us-east-1
+  stackName: ${env:DEPLOY_APP}-${self:service}
+
+resources:
+  - ${file(budgets.yml)}
+
+custom:
+  servicePrefix: ${env:DEPLOY_APP}-${self:service}
+  budget:
+    limit: 150

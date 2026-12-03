@@ -1,0 +1,48 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git branch)",
+      "Bash(git branch -a)",
+      "Bash(git branch -av)",
+      "Bash(git branch -v)",
+      "Bash(git branch --list*)",
+      "Bash(git check-ignore*)",
+      "Bash(git diff*)",
+      "Bash(git fetch*)",
+      "Bash(git log*)",
+      "Bash(git show*)",
+      "Bash(git status*)",
+
+      "Bash(docker compose -f .docker/docker-compose.yml config*)",
+
+      "Bash(docker exec -w /app/* SaasSubscriptions serverless info*)",
+      "Bash(docker exec -w /app/* SaasSubscriptions serverless package*)",
+      "Bash(docker exec -w /app/* SaasSubscriptions serverless print*)",
+
+      "Bash(docker exec SaasSubscriptions aws * describe-*)",
+      "Bash(docker exec SaasSubscriptions aws * get-*)",
+      "Bash(docker exec SaasSubscriptions aws * list-*)",
+      "Bash(docker exec -w * SaasSubscriptions aws * describe-*)",
+      "Bash(docker exec -w * SaasSubscriptions aws * get-*)",
+      "Bash(docker exec -w * SaasSubscriptions aws * list-*)",
+
+      "Bash(docker exec SaasSubscriptions cfn-lint*)",
+      "Bash(docker exec -w * SaasSubscriptions cfn-lint*)",
+      "Bash(docker exec SaasSubscriptions pylint*)",
+      "Bash(docker exec -w * SaasSubscriptions pylint*)",
+      "Bash(docker exec SaasSubscriptions yapf*)",
+      "Bash(docker exec -w * SaasSubscriptions yapf*)",
+      "Bash(docker exec -w /app SaasSubscriptions npm run format)",
+      "Bash(docker exec -w /app SaasSubscriptions npm run format:check)",
+      "Bash(docker exec -w /app SaasSubscriptions npm run lint)",
+      "Bash(docker exec -w /app SaasSubscriptions npm run spell)",
+
+      "Bash(docker exec -w * SaasSubscriptions find*)",
+      "Bash(docker restart *)",
+
+      "WebFetch(domain:docs.aws.amazon.com)",
+      "WebFetch(domain:aws.amazon.com)",
+      "WebFetch(domain:nightlies.apache.org)"
+    ]
+  }
+}
