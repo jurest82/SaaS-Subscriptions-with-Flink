@@ -62,7 +62,7 @@ Read this first when the context is lost. Last update: 2026-12-02 at about 22:30
 **Deadline:** before Thursday 2026-12-03 at 08:00 in the user's time (13:00 UTC); the URL must stay up 5 working days after.
 
 - All 10 elements are built. The instance runs `4f3094a` (prefix per submission and forgetting of cancelled customers, deployed at 01:41 UTC) and was left in its exact initial state by a "Reiniciar" at 02:46 UTC, checked read-only (100,000 customers, MRR 4,625,000, NRR 1, 0 events, verification empty, generator paused).
-- `HEAD` is `356ce55`. **Uncommitted:** `CHANGELOG.md` (version 1.0.0 of 02/12/2026), `README.md` and `src/contracts/README.md` (audited), `DECISIONES.md` (restructured to the sections of the PDF, audited and humanized), `cspell.json`, this file, and `infrastructure/scripts/acceptance.py` (step 5 compared windows at different rates; it now waits 25 s after `settle()` and compares the last 2 windows of each side). Ask the user before committing; `acceptance.py` is under the paths of `deploy.sh`.
+- `HEAD` is `67547f9`; nothing is uncommitted. The last commits restructured `DECISIONES.md` (`19f1628`), released 1.0.0 in the changelog and audited the READMEs and this file (`67547f9`), and fixed step 5 of `acceptance.py` (`498762b`: it compared windows at different rates; it now waits 25 s after `settle()` and compares the last 2 windows of each side). None of them changes what the instance runs.
 - Local `acceptance.py --quick` after the fix: every check passes (step 5: expansion per window 86,685 then 126,975).
 
 **Pending, in this order (the user's order):**
