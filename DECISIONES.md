@@ -1,6 +1,6 @@
 # Decisiones
 
-**Autor:** Juan Pablo Restrepo · 2 de diciembre de 2026
+**Autor:** Juan Pablo Restrepo · 3 de diciembre de 2026
 
 ## Arquitectura
 
@@ -32,7 +32,27 @@ Dentro del job, un hilo lee `plans` y `fx_rates` cada segundo y guarda en memori
 
 ## Producción en AWS y Confluent Cloud para 10 veces el volumen
 
-En producción, Kafka pasaría a Amazon MSK y el job de Flink a Amazon Managed Service for Apache Flink, que ya trae los checkpoints y la recuperación automática. El costo mensual estimado se calcula al final.
+Comparo tres formas de llevar la plataforma a producción con 10 veces el volumen. La primera reparte los mismos contenedores en varias máquinas EC2. La segunda usa servicios administrados de AWS: MSK para Kafka, Managed Service for Apache Flink para el job, RDS para PostgreSQL, y Fargate, Lambda y S3 para el verificador, la API y la interfaz. La tercera lleva Kafka, el Schema Registry y Flink a Confluent Cloud y deja el resto en AWS.
+
+Las tres atienden la misma carga: 30.000 eventos por segundo a toda hora, unos 26 TB al mes según el tamaño medido de los mensajes. Todas guardan los mensajes en tres zonas de disponibilidad y PostgreSQL en dos. Flink recibe en todas 48 unidades de cómputo, porque hoy usa unos 3,3 vCPU a 3.000 eventos por segundo y necesita margen para ponerse al día después de una caída. Los tópicos pasan de 3 a 48 particiones, una por tarea. Los precios son bajo demanda en us-east-1, sin monitoreo ni impuestos.
+
+|                   | Contenedores en EC2                                                                            | Servicios administrados de AWS                          | AWS con Confluent Cloud                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Costo mensual     | ≈ 6.000 USD                                                                                    | ≈ 6.600 USD                                             | ≈ 11.500 a 13.500 USD                                                      |
+| Mayores costos    | Tráfico entre zonas 2.312, Flink 2.216                                                         | Flink 4.175, MSK 1.374                                  | Flink 7.358, Kafka 3.700 a 5.700                                           |
+| Operación         | El equipo parchea, actualiza y respalda                                                        | AWS parchea, actualiza y respalda                       | Como la segunda, con dos proveedores                                       |
+| Confiabilidad     | Kafka resiste la caída de una zona, pero el JobManager de Flink y PostgreSQL no conmutan solos | MSK, RDS y Flink se recuperan solos                     | Kafka con 99,99 % de disponibilidad garantizada                            |
+| Escalado          | Agregar máquinas a mano                                                                        | Cambiar KPU, brokers o tareas                           | Kafka escala solo                                                          |
+| Seguridad         | A cargo del equipo                                                                             | Cifrado e IAM integrados                                | Como la segunda, pero los datos salen de AWS por un enlace privado         |
+| Cambios de código | Casi ninguno                                                                                   | Empaquetar el job, la API en Lambda y la interfaz en S3 | Reescribir el job en SQL o Table API, la API en Lambda y la interfaz en S3 |
+
+AWS cobra el tráfico entre zonas a 0,01 USD por GB en cada sentido. Por eso la primera paga sobre todo la replicación de Kafka y de PostgreSQL, que MSK y RDS no cobran. Confluent publica sus precios en rangos que dependen de la región, y su costo incluye el enlace privado con AWS.
+
+En las tres habría que repartir entre varias tareas dos piezas que hoy corren en una sola: la que combina las métricas y el verificador. A 30.000 eventos por segundo, cada una se saturaría.
+
+Consideré Kinesis Data Streams en lugar de MSK y lo descarté. Kinesis cobra por registro, y con más de 90.000 mensajes por segundo de unos 100 bytes costaría unos 4.900 USD al mes, frente a 1.374 de MSK.
+
+Recomiendo los servicios administrados de AWS, aunque cuesten unos 600 USD más al mes que los contenedores. AWS se encarga de los parches, las actualizaciones, los respaldos y la conmutación, así que mantener la plataforma es más fácil y alcanza con un equipo más pequeño. Confluent Cloud tiene un Kafka que escala solo y más de cien conectores administrados, pero con la misma carga costaría entre 5.000 y 6.900 USD más al mes.
 
 ## Ambigüedades del enunciado
 

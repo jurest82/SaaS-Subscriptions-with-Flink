@@ -57,19 +57,17 @@ The diagram (`docs/architecture.py` draws `docs/architecture.svg`) follows this 
 
 ## Status and next steps
 
-Read this first when the context is lost. Last update: 2026-12-02 at about 22:30 in the user's time (03:30 UTC on 2026-12-03).
+Read this first when the context is lost. Last update: 2026-12-03 at about 01:00 in the user's time (06:00 UTC).
 
 **Deadline:** before Thursday 2026-12-03 at 08:00 in the user's time (13:00 UTC); the URL must stay up 5 working days after.
 
-- All 10 elements are built. The instance runs `4f3094a` (prefix per submission and forgetting of cancelled customers, deployed at 01:41 UTC) and was left in its exact initial state by a "Reiniciar" at 02:46 UTC, checked read-only (100,000 customers, MRR 4,625,000, NRR 1, 0 events, verification empty, generator paused).
-- `HEAD` is `67547f9`; nothing is uncommitted. The last commits restructured `DECISIONES.md` (`19f1628`), released 1.0.0 in the changelog and audited the READMEs and this file (`67547f9`), and fixed step 5 of `acceptance.py` (`498762b`: it compared windows at different rates; it now waits 25 s after `settle()` and compares the last 2 windows of each side). None of them changes what the instance runs.
-- Local `acceptance.py --quick` after the fix: every check passes (step 5: expansion per window 86,685 then 126,975).
+- All 10 elements are built, and the delivery checks passed: spell, format, lint, no company or personal mentions in files, file names or commits, and the spend.
+- The instance runs `4f3094a`. `measure_capacity.sh` and `acceptance.py` against the public URL passed on 2026-12-03 (their figures are not recorded, by the user's choice). The user then ran "Reiniciar" and set the rate to 1,000 per second, and the exact initial state was checked read-only (100,000 customers, MRR 4,625,000, NRR 1, 0 events, verification empty, generator paused).
+- `grep Metaspace` on the TaskManager log only matches the JVM options printed at each start; look for `OutOfMemoryError` instead (0). The metaspace was at 221 of 512 MiB, and locally each job submission adds about 28 MiB that the garbage collector reclaims.
+- `DECISIONES.md` is complete. The user approved every section except production earlier and asked not to change them. The production section compares containers on EC2, AWS managed services and Confluent Cloud with the same yardstick (30,000 events per second, about 26 TB per month from the measured message sizes, three zones, 48 compute units for Flink, client traffic between zones included), and recommends the AWS managed services, the user's choice, for an easier maintenance with a smaller team. Its Confluent Flink cost assumes 48 CFU, since Confluent publishes no vCPU equivalence.
+- The 1.0.0 release date is 03/12/2026, the day of the delivery.
 
-**Pending, in this order (the user's order):**
-
-1. Run `measure_capacity.sh` and `acceptance.py <URL>` against the instance with the user's go, and make absolutely sure it ends in the initial state for the evaluator: generator paused, "Reiniciar" finished, checked read-only.
-2. The production section of `DECISIONES.md` on AWS and Confluent Cloud for 10 times the volume, with prices verified on the official pricing pages (check that Managed Service for Apache Flink supports the Flink version, the job uses 2.3), then the final fit to 2 pages with the user.
-3. Before the delivery: lint, spell, format, the spend, `docker logs SaasFlinkTaskManager | grep Metaspace` on the instance, the platform in its initial state, the user pushes and sends the URL and the credentials.
+**Pending (the user's):** push the branch, send the URL and the credentials, keep the platform up 5 working days after the delivery, then remove the stacks (about 10.7 USD per day).
 
 **Scratchpad tools, not durable:** `obs.py`, `obs_summary.py`, `summary_vm.sh` and `crash_vm.sh` (read-only observers of the instance), `check_generator.py` (checks every rule of the generator on the local platform), `ab_rocksdb.py`, and the `cdp_*.py` scripts and `proxy.py` for headless Chrome.
 
@@ -179,4 +177,4 @@ When a commit touches several things, reflect each one in its own bullet. If the
 
 ## Changelog convention
 
-`CHANGELOG.md` follows Keep a Changelog, with dates as `dd/mm/yyyy`. Every entry describes something finished, because the work is merged once: an incomplete piece is listed only when it is complete. It lists the final state of each release under `### Added`, `### Changed`, `### Fixed` or `### Removed`, and not the fixes made along the way before something shipped. The work in progress goes under `## [Unreleased]`, with no version and no date. It becomes a `## [x.x.x] - dd/mm/yyyy` release only when the user closes the working branch. Update the changelog in the same change that adds a feature. Each bullet is one delivered piece described by what it does, in a few lines, as a final product summary: no implementation steps, no intermediate fixes, no tuning values. Version 1.0.0 was released on 02/12/2026 at the user's request.
+`CHANGELOG.md` follows Keep a Changelog, with dates as `dd/mm/yyyy`. Every entry describes something finished, because the work is merged once: an incomplete piece is listed only when it is complete. It lists the final state of each release under `### Added`, `### Changed`, `### Fixed` or `### Removed`, and not the fixes made along the way before something shipped. The work in progress goes under `## [Unreleased]`, with no version and no date. It becomes a `## [x.x.x] - dd/mm/yyyy` release only when the user closes the working branch. Update the changelog in the same change that adds a feature. Each bullet is one delivered piece described by what it does, in a few lines, as a final product summary: no implementation steps, no intermediate fixes, no tuning values. Version 1.0.0 was released on 03/12/2026 at the user's request.
