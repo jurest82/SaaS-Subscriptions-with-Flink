@@ -21,8 +21,10 @@ SETTINGS = {
         '6',
     'state.backend.type':
         'rocksdb',
+    'state.backend.rocksdb.thread.num':
+        '6',
     'execution.checkpointing.interval':
-        '1 s',
+        '2 s',
     'execution.checkpointing.mode':
         'EXACTLY_ONCE',
     'execution.checkpointing.incremental':
